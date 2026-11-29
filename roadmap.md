@@ -45,3 +45,4 @@
 
 - [x] Four-way Chess: cross board, bots, private online rooms and royal pawn creation; 11 rule tests, solo play, two-account live turns, saved-game rejoin and mobile square sizing verified.
 - [x] Four-way Chess: check/checkmate and permanent ninth-rank pawn movement; 18 rule tests passed, live solo pawn upgrade/retreat and signed-in online moves/readback/resignation verified.
+- [x] Four-way Chess: empty-square-only royal pawn milestones with skipped-reward feedback, stronger bots, and two-square queenless king movement until a queen returns; 30 tests, ten-turn solo milestone, mobile rules, and signed-in online move/bot replies/readback verified.

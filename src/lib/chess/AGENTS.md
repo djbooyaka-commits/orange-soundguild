@@ -3,3 +3,5 @@
 - Filter moves through a separate attack map and king-safety simulation; checkmate eliminates an army on its turn, never by king capture, so human and bot moves obey the same check rules.
 - Persist a pawn's ninth-rank upgrade after it retreats, measuring ranks from its army's home edge; this keeps saved online games consistent with local moves.
 - Royal pawn rewards count each army’s own moves and never bank when royals are away or the home pawn rank is full.
+- Derive king range from current queen presence and validate intermediate squares separately from attack rays; queen restoration must immediately remove the bonus without saved-state migration.
+- Bound bot tactical lookahead to a scored shortlist and rival capture replies; deterministic shared evaluation keeps local and online turns practical on the 320-square board.

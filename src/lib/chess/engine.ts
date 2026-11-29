@@ -31,13 +31,15 @@ export const pawnRank = (side: Side, pos: number): number => {
  return side===0 ? 24-y : side===1 ? x+1 : side===2 ? y+1 : 24-x;
 };
 export const advancedPawn = (piece: Piece, pos: number): boolean => piece.kind==='P' && (piece.advanced===true || pawnRank(piece.side,pos)>=9);
+export const hasQueen = (game: Game, side: Side): boolean => Object.values(game.board).some(p=>p.side===side && p.kind==='Q');
+export const kingRange = (game: Game, side: Side): number => hasQueen(game,side) ? 1 : 2;
 function pseudoDestinations(game: Game, from: number, attacks=false): number[] {
  const p = game.board[from]; if (!p || !game.alive.includes(p.side)) return [];
  const [x,y] = xy(from); const result: number[] = [];
  const add = (a: number,b: number) => {
   if (!valid(a,b)) return false;
   const q = game.board[key(a,b)];
-  if (q?.side === p.side) return false;
+  if (q?.side === p.side) { if(attacks) result.push(key(a,b)); return false; }
   result.push(key(a,b)); return !q;
  };
  if (advancedPawn(p,from)) {
@@ -58,7 +60,7 @@ function pseudoDestinations(game: Game, from: number, attacks=false): number[] {
   for (const [dx,dy] of [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]) if (dx !== undefined && dy !== undefined) add(x+dx,y+dy);
  } else {
   const rays = p.kind === 'B' ? diagonals : p.kind === 'R' ? dirs : [...dirs,...diagonals];
-  for (const [dx,dy] of rays) for (let i=1; i <= (p.kind === 'K' ? 1 : 23); i++) if (!add(x+dx*i,y+dy*i)) break;
+  for (const [dx,dy] of rays) for (let i=1; i <= (p.kind === 'K' ? kingRange(game,p.side) : 23); i++) if (!add(x+dx*i,y+dy*i)) break;
  }
  return result;
 }
@@ -83,7 +85,19 @@ function movedGame(game: Game, move: Move): Game {
 export function destinations(game: Game, from: number): number[] {
  const piece=game.board[from];
  if(!piece || game.winner!==null) return [];
- return pseudoDestinations(game,from).filter(to=>game.board[to]?.kind!=='K' && !inCheck(movedGame(game,{from,to}),piece.side));
+ return pseudoDestinations(game,from).filter(to=>{
+  if(game.board[to]?.kind==='K') return false;
+  if(piece.kind==='K') {
+   const [x,y]=xy(from),[a,b]=xy(to);
+   if(Math.max(Math.abs(a-x),Math.abs(b-y))===2) {
+    const middle=key(x+Math.sign(a-x),y+Math.sign(b-y));
+    const transit: Game={...game,board:{...game.board}};
+    delete transit.board[from];transit.board[middle]=piece;
+    if(inCheck(transit,piece.side)) return false;
+   }
+  }
+  return !inCheck(movedGame(game,{from,to}),piece.side);
+ });
 }
 export function hasLegalMove(game: Game, side: Side): boolean {
  return Object.entries(game.board).some(([pos,p])=>p.side===side && destinations(game,Number(pos)).length>0);
@@ -108,10 +122,12 @@ export function royalHome(game: Game, side: Side): boolean {
 }
 export function spawnPawn(game: Game, side: Side): number | null {
  if (!royalHome(game,side) || !game.moves[side] || (game.moves[side] ?? 0) % 10 !== 0) return null;
- for (let f=0;f<8;f++) {
-  const pos=home(side,f,1);
-  if (!game.board[pos]) { game.board[pos]={side,kind:'P',moved:true}; return pos; }
- }
+ const pos=freePawnHome(game,side);
+ if(pos!==null) game.board[pos]={side,kind:'P',moved:true};
+ return pos;
+}
+export function freePawnHome(game: Game, side: Side): number | null {
+ for(let f=0;f<8;f++) {const pos=home(side,f,1);if(!game.board[pos]) return pos;}
  return null;
 }
 export function applyMove(game: Game, move: Move): Game {
@@ -123,6 +139,10 @@ export function applyMove(game: Game, move: Move): Game {
  if (captured) note += ` × ${SIDES[captured.side]} ${captured.kind}`;
  const spawned=Object.keys(next.board).map(Number).find(pos=>pos!==move.to && (pos===move.from || !game.board[pos]) && next.board[pos]?.kind==='P') ?? null;
  if (spawned !== null) note += ` · Royal pawn at ${square(spawned)}`;
+ if((next.moves[piece.side] ?? 0)%10===0) {
+  if(spawned===null) note+=royalHome(next,piece.side) ? ' · Royal pawn skipped: starting row full' : ' · Royal pawn skipped: royals away';
+  note+=' · Next attempt in 10 own moves';
+ }
  next.log = [...next.log,note].slice(-100);
  if(next.alive.length===1) next.winner=next.alive[0] ?? null;
  advanceTurn(next,piece.side);
@@ -130,16 +150,57 @@ export function applyMove(game: Game, move: Move): Game {
  return next;
 }
 export const square = (n:number) => { const [x,y]=xy(n); return `${String.fromCharCode(97+x)}${24-y}`; };
+const values: Record<Kind,number>={P:1,N:3,B:3.25,R:5,Q:9,K:0};
+function evaluate(game: Game, side: Side): number {
+ const entries=Object.entries(game.board);
+ const maps=entries.map(([pos,p])=>({piece:p,targets:pseudoDestinations(game,Number(pos),true)}));
+ let score=royalHome(game,side) ? 0.35 : 0,largestRisk=0,totalRisk=0;
+ for(const [pos,p] of entries) {
+  const n=Number(pos),value=values[p.kind]+(advancedPawn(p,n) ? 1.5 : 0);
+  if(p.side!==side) {score-=value*0.25;continue;}
+  score+=value;
+  const attackers=maps.filter(m=>m.piece.side!==side && m.targets.includes(n));
+  if(attackers.length && p.kind!=='K') {
+   const defended=maps.some(m=>m.piece.side===side && m.targets.includes(n));
+   const cheapest=Math.min(...attackers.map(m=>m.piece.kind==='K' ? 100 : values[m.piece.kind]));
+   const risk=defended ? Math.max(0,value-cheapest)+value*0.1 : value;
+   largestRisk=Math.max(largestRisk,risk);totalRisk+=risk;
+  }
+  if(p.kind==='P') score+=Math.min(pawnRank(side,n),23)*0.035;
+  if(p.kind==='N' || p.kind==='B') {const [x,y]=xy(n);score+=(23-Math.abs(x-11.5)-Math.abs(y-11.5))*0.015;}
+ }
+ score-=largestRisk*1.1+totalRisk*0.15;
+ if(inCheck(game,side)) score-=60;
+ for(const enemy of game.alive) if(enemy!==side && inCheck(game,enemy)) score+=1.5;
+ return score;
+}
 export function botMove(game: Game): Move | null {
- const values: Record<Kind,number>={P:1,N:3,B:3,R:5,Q:9,K:1000};
- let best: Move|null=null, score=-Infinity;
- for(const [pos,p] of Object.entries(game.board)) if(p.side===game.turn) for(const to of destinations(game,Number(pos))) {
-  const target=game.board[to]; const [x,y]=xy(to);
-  let v=(target ? values[target.kind]*20 : 0)+(12-Math.abs(x-11.5)-Math.abs(y-11.5))*0.2+Math.random()*0.5;
-  const board={...game.board};delete board[pos];board[to]=p;
-  const projected={...game,board};
-  if(Object.entries(board).some(([n,q])=>q.side!==p.side && pseudoDestinations(projected,Number(n),true).includes(to))) v-=values[p.kind]*8;
-  if(v>score){score=v;best={from:Number(pos),to};}
+ if(game.winner!==null) return null;
+ const side=game.turn,candidates: {move:Move;state:Game;score:number}[]=[];
+ for(const [pos,p] of Object.entries(game.board)) if(p.side===side) for(const to of destinations(game,Number(pos))) {
+  const move:Move={from:Number(pos),to};
+  const state=movedGame(game,move);
+  candidates.push({move,state,score:evaluate(state,side)});
+ }
+ candidates.sort((a,b)=>b.score-a.score);
+ let best:Move|null=null,bestScore=-Infinity;
+ // Bounded tactical lookahead considers every rival's best immediate capture,
+ // not a two-player minimax that assumes the other armies cooperate.
+ for(const candidate of candidates.slice(0,8)) {
+  let score=candidate.score;
+  const replies: {move:Move;gain:number}[]=[];
+  for(const [pos,p] of Object.entries(candidate.state.board)) if(p.side!==side) {
+   for(const to of pseudoDestinations(candidate.state,Number(pos),true)) {
+    const target=candidate.state.board[to];
+    if(target?.side===side && target.kind!=='K') replies.push({move:{from:Number(pos),to},gain:values[target.kind]});
+   }
+  }
+  replies.sort((a,b)=>b.gain-a.gain);
+  for(const reply of replies.slice(0,12)) {
+   if(destinations(candidate.state,reply.move.from).includes(reply.move.to)) score=Math.min(score,evaluate(movedGame(candidate.state,reply.move),side));
+  }
+  for(const enemy of candidate.state.alive) if(enemy!==side && inCheck(candidate.state,enemy) && !hasLegalMove(candidate.state,enemy)) score+=100;
+  if(score>bestScore) {bestScore=score;best=candidate.move;}
  }
  return best;
 }

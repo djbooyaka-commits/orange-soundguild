@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advancedPawn, applyMove, botMove, destinations, home, inCheck, key, newGame, pawnRank, spawnPawn, valid, type Game, type Side } from './engine';
+import { advancedPawn, applyMove, botMove, destinations, home, inCheck, key, kingRange, newGame, pawnRank, spawnPawn, valid, type Game, type Side } from './engine';
 import { authorizeHost, authorizeMove, type Room } from './rooms';
 describe('four-way chess',()=>{
  test('five 8×8 boards have 320 squares and four complete armies',()=>{let count=0;for(let x=0;x<24;x++)for(let y=0;y<24;y++)if(valid(x,y))count++;assert.equal(count,320);assert.equal(Object.keys(newGame().board).length,64);});
@@ -46,7 +46,7 @@ describe('check and ninth-rank pawns',()=>{
   assert.ok(!destinations(g,key(9,6)).includes(key(10,6)));
  });
  test('checkmate eliminates the army rather than capturing its king',()=>{
-  const g=position();g.board={};g.board[key(8,0)]={side:1,kind:'K',moved:true};g.board[key(10,2)]={side:0,kind:'K',moved:true};g.board[key(9,2)]={side:0,kind:'Q',moved:true};
+  const g=position();g.board={};g.board[key(8,0)]={side:1,kind:'K',moved:true};g.board[key(0,8)]={side:1,kind:'Q',moved:true};g.board[key(10,2)]={side:0,kind:'K',moved:true};g.board[key(9,2)]={side:0,kind:'Q',moved:true};
   const n=applyMove(g,{from:key(9,2),to:key(9,1)});
   assert.deepEqual(n.alive,[0]);assert.equal(n.winner,0);assert.equal(n.board[key(8,0)],undefined);
   assert.ok(n.log.some(line=>line.includes('Blue checkmated')));
@@ -66,5 +66,72 @@ describe('check and ninth-rank pawns',()=>{
   const g=position();g.board[key(12,15)]={side:0,kind:'P',moved:true,advanced:true};g.board[key(13,15)]={side:1,kind:'R',moved:true};g.board[key(11,15)]={side:0,kind:'R',moved:true};
   const targets=destinations(g,key(12,15));assert.ok(targets.includes(key(13,15)));assert.ok(!targets.includes(key(11,15)));assert.ok(!targets.includes(key(12,13)));
   assert.equal(applyMove(g,{from:key(12,15),to:key(13,15)}).board[key(13,15)]?.side,0);
+ });
+});
+describe('royal milestones and queenless kings',()=>{
+ test('a non-pawn occupant is not replaced by a royal pawn',()=>{
+  const g=newGame();g.board[home(0,0,1)]={side:1,kind:'N',moved:true};g.moves[0]=10;
+  assert.equal(spawnPawn(g,0),null);assert.equal(g.board[home(0,0,1)]?.kind,'N');assert.equal(g.board[home(0,0,1)]?.side,1);
+ });
+ test('a skipped tenth reward waits until move twenty, not when a square opens at eleven',()=>{
+  const g=newGame();g.moves[0]=9;
+  const ten=applyMove(g,{from:home(0,1),to:home(0,2,2)});assert.equal(ten.moves[0],10);
+  ten.turn=0;const eleven=applyMove(ten,{from:home(0,0,1),to:home(0,0,2)});
+  assert.equal(eleven.moves[0],11);assert.equal(eleven.board[home(0,0,1)],undefined);
+  eleven.moves[0]=19;eleven.turn=0;const twenty=applyMove(eleven,{from:home(0,2,2),to:home(0,1)});
+  assert.equal(twenty.moves[0],20);assert.equal(twenty.board[home(0,0,1)]?.kind,'P');
+ });
+ test('all four queenless armies can move two squares in each of eight directions, not three',()=>{
+  for(const side of [0,1,2,3] as Side[]) {
+   const g=position();g.board={};g.alive=[side,((side+1)%4) as Side];g.turn=side;
+   g.board[key(12,12)]={side,kind:'K',moved:true};g.board[key(8,0)]={side:((side+1)%4) as Side,kind:'K',moved:true};
+   assert.equal(kingRange(g,side),2);
+   const targets=destinations(g,key(12,12));assert.equal(targets.length,16);
+   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+    if(dx===undefined || dy===undefined) throw new Error('Direction required');
+    assert.ok(targets.includes(key(12+dx*2,12+dy*2)));assert.ok(!targets.includes(key(12+dx*3,12+dy*3)));
+   }
+  }
+ });
+ test('a queen anywhere in the army restores one-square king movement',()=>{
+  const g=position();g.board[key(9,10)]={side:0,kind:'Q',moved:true};assert.equal(kingRange(g,0),1);
+  assert.ok(!destinations(g,key(12,20)).includes(key(14,20)));
+ });
+ test('queen promotion immediately restores the king range',()=>{
+  const g=position();g.board[key(12,1)]={side:0,kind:'P',moved:true,advanced:true};
+  assert.equal(kingRange(g,0),2);const n=applyMove(g,{from:key(12,1),to:key(12,0),promotion:'Q'});
+  assert.equal(n.board[key(12,0)]?.kind,'Q');assert.equal(kingRange(n,0),1);
+ });
+ test('two-square kings cannot jump allies or enemies but can capture at an unobstructed destination',()=>{
+  const g=position();g.board[key(13,20)]={side:0,kind:'P',moved:true};assert.ok(!destinations(g,key(12,20)).includes(key(14,20)));
+  g.board[key(13,20)]={side:1,kind:'N',moved:true};assert.ok(!destinations(g,key(12,20)).includes(key(14,20)));
+  delete g.board[key(13,20)];g.board[key(14,20)]={side:1,kind:'N',moved:true};
+  assert.equal(applyMove(g,{from:key(12,20),to:key(14,20)}).board[key(14,20)]?.side,0);
+ });
+ test('two-square kings cannot pass through an attacked intermediate square',()=>{
+  const g=position();g.board[key(13,15)]={side:1,kind:'R',moved:true};
+  assert.ok(!destinations(g,key(12,20)).includes(key(14,20)));assert.throws(()=>applyMove(g,{from:key(12,20),to:key(14,20)}));
+ });
+ test('two-square kings cannot end on an attacked square',()=>{
+  const g=position();g.board[key(14,15)]={side:1,kind:'R',moved:true};
+  assert.ok(!destinations(g,key(12,20)).includes(key(14,20)));
+ });
+ test('opposing queenless kings threaten squares two away',()=>{
+  const g=position();delete g.board[key(8,8)];g.board[key(12,18)]={side:1,kind:'K',moved:true};
+  assert.equal(inCheck(g,0),true);
+ });
+});
+describe('stronger bot tactics',()=>{
+ test('bot saves its threatened queen rather than taking a protected pawn',()=>{
+  const g=position();delete g.board[key(12,20)];g.board[key(15,22)]={side:0,kind:'K',moved:true};g.board[key(12,12)]={side:0,kind:'Q',moved:true};g.board[key(12,8)]={side:1,kind:'R',moved:true};g.board[key(13,12)]={side:1,kind:'P',moved:true};g.board[key(13,8)]={side:1,kind:'R',moved:true};
+  const move=botMove(g);assert.ok(move);assert.equal(move.from,key(12,12));assert.notEqual(move.to,key(13,12));
+ });
+ test('bot takes an undefended enemy queen with a rook',()=>{
+  const g=position();g.board[key(12,12)]={side:0,kind:'R',moved:true};g.board[key(15,12)]={side:1,kind:'Q',moved:true};
+  assert.deepEqual(botMove(g),{from:key(12,12),to:key(15,12)});
+ });
+ test('bot chooses ninth-rank upgrade when its only mobile non-king piece is an eighth-rank pawn',()=>{
+  const g=position();g.board[key(12,16)]={side:0,kind:'P',moved:true};
+  assert.deepEqual(botMove(g),{from:key(12,16),to:key(12,15)});
  });
 });
