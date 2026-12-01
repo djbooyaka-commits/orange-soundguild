@@ -10,6 +10,7 @@ import { useUnreadMessages } from "@/hooks/useUnreadMessages";
 import { useHasStRooms } from "@/hooks/useHasStRooms";
 import { useHasBetaRooms } from "@/hooks/useHasBetaRooms";
 import { FriendRequestsBell } from "./FriendRequestsBell";
+import { ThemeToggle } from "./ThemeToggle";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -69,6 +70,7 @@ export function Navbar() {
 
     <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
+        <ThemeToggle />
         {user ? (
           <FriendRequestsBell />
         ) : (

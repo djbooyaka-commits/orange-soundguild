@@ -36,3 +36,4 @@
 - Spotify Helper combines curator and owned Last.fm Spotify queues in curator-desktop-queue.server; signed desktop keys and independently owner-scoped confirmations protect both sources while keeping older apps compatible.
 
 - Native Windows Spotify Helper source and packaging rules live in desktop/spotify-helper/AGENTS.md; this keeps no-Python downloads reproducible.
+- Dark mode is a .dark class on <html> set by an inline head script from localStorage 'osg-theme' (falls back to system setting) so pages never flash white; new colors must use semantic tokens so both themes work.
