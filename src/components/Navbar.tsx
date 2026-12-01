@@ -167,7 +167,7 @@ export function Navbar() {
             const term = q.trim();
             if (term) navigate({ to: "/search", search: { q: term } });
           }}
-          className="relative hidden w-64 shrink-0 2xl:block"
+          className="relative hidden w-64 min-w-0 2xl:block"
         >
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -197,7 +197,7 @@ export function Navbar() {
             <button
               type="button"
               aria-label="Upload track"
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:brightness-105 active:scale-[0.98]"
+              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:brightness-105 active:scale-[0.98]"
             >
               <Upload className="h-4 w-4" />
               <span className="hidden sm:inline">Upload</span>
@@ -207,7 +207,7 @@ export function Navbar() {
         {user && !canUpload && (
           <Link
             to="/upgrade"
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-4 text-sm font-semibold text-primary transition hover:bg-primary/20"
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-4 text-sm font-semibold text-primary transition hover:bg-primary/20"
           >
             <Sparkles className="h-4 w-4" />
             <span className="hidden sm:inline">Upgrade</span>
@@ -218,7 +218,7 @@ export function Navbar() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
-                className="h-9 w-9 overflow-hidden rounded-full bg-secondary"
+                className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-secondary"
                 aria-label="Account menu"
               >
                 <Avatar className="h-9 w-9">

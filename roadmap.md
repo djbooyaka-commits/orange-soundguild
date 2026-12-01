@@ -48,3 +48,5 @@
 - [x] Four-way Chess: empty-square-only royal pawn milestones with skipped-reward feedback, stronger bots, and two-square queenless king movement until a queen returns; 30 tests, ten-turn solo milestone, mobile rules, and signed-in online move/bot replies/readback verified.
 
 - [x] Games pages: hide the bottom audio player and add safe bottom spacing on 4-Way Chess.
+
+- [x] Dark mode: light/dark switch in the top bar with no white flash on load; profile avatar and Upload/Upgrade buttons no longer vanish on wide screens (top bar checked signed-in from 1280 to 2560 px).

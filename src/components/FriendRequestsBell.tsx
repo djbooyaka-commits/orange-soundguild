@@ -69,7 +69,7 @@ export function FriendRequestsBell() {
     <Link
       to="/messages"
       aria-label={count > 0 ? `${count} friend requests` : "Notifications"}
-      className="relative hidden h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground sm:flex"
+      className="relative hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground sm:flex"
     >
       <Bell className="h-4 w-4" />
       {count > 0 && (
