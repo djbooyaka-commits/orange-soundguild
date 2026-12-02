@@ -1,0 +1,2 @@
+CREATE INDEX IF NOT EXISTS stream_points_playlist_user_played_idx ON public.stream_points (curator_playlist_id, user_id, played_at DESC);
+CREATE INDEX IF NOT EXISTS beta_submissions_playlist_created_idx ON public.beta_submissions (playlist_id, created_at DESC);

@@ -288,6 +288,13 @@
       "when": 1795834840914,
       "tag": "0040_four_way_chess_rooms",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796174564020,
+      "tag": "0041_add_points_and_submission_indexes",
+      "breakpoints": true
     }
   ]
 }
