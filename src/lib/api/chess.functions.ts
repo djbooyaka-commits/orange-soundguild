@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { advanceTurn, applyMove, botMove, newGame } from '@/lib/chess/engine';
 import { authorizeHost, authorizeMove, type Room } from '@/lib/chess/rooms';
-import type { Json } from '@/integrations/supabase/types';
 const schema=z.object({action:z.enum(['create','join','read','start','bot','move','resign']),code:z.string().regex(/^[A-Z0-9]{8}$/).optional(),id:z.string().uuid().optional(),seat:z.number().int().min(0).max(3).optional(),from:z.number().int().min(0).max(575).optional(),to:z.number().int().min(0).max(575).optional(),promotion:z.enum(['Q','R','B','N']).optional()});
 export const chessAction=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(schema).handler(async({data,context})=>{
  const userId=context.userId;
@@ -19,7 +18,7 @@ export const chessAction=createServerFn({method:'POST'}).middleware([requireSupa
  if(data.action==='create') {
   const seats=[{userId,name,bot:false},null,null,null];
   const code=crypto.randomUUID().replaceAll('-','').slice(0,8).toUpperCase();
-  const {data:row,error}=await supabaseAdmin.from('four_way_chess_rooms').insert({code,host_id:userId,members:[userId],seats:seats as Json,state:newGame() as unknown as Json}).select('*').single();
+  const {data:row,error}=await supabaseAdmin.from('four_way_chess_rooms').insert({code,host_id:userId,members:[userId],seats:seats as never,state:newGame() as never}).select('*').single();
   if(error || !row) throw new Error('Could not create room.');
   return row as unknown as Room;
  }
@@ -62,7 +61,7 @@ export const chessAction=createServerFn({method:'POST'}).middleware([requireSupa
  for(let i=0;i<16 && room.started && room.state.winner===null && room.seats[room.state.turn]?.bot;i++) {
   const move=botMove(room.state);if(!move) break;room.state=applyMove(room.state,move);
  }
- const {data:saved,error:saveError}=await supabaseAdmin.from('four_way_chess_rooms').update({members:room.members,seats:room.seats as Json,state:room.state as unknown as Json,started:room.started,revision:room.revision+1,updated_at:new Date().toISOString()}).eq('id',room.id).eq('revision',room.revision).select('*').maybeSingle();
+ const {data:saved,error:saveError}=await supabaseAdmin.from('four_way_chess_rooms').update({members:room.members,seats:room.seats as never,state:room.state as never,started:room.started,revision:room.revision+1,updated_at:new Date().toISOString()}).eq('id',room.id).eq('revision',room.revision).select('*').maybeSingle();
  if(saveError || !saved) throw new Error('Room changed. Refresh and try again.');
  return saved as unknown as Room;
 });
