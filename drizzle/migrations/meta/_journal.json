@@ -309,6 +309,13 @@
       "when": 1796259009988,
       "tag": "0043_add_pioneer_royalty_weight",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796260736455,
+      "tag": "0044_quarter_superfan_pioneer_weight",
+      "breakpoints": true
     }
   ]
 }

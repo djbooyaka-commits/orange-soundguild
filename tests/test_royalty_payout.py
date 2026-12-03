@@ -12,7 +12,7 @@ class RoyaltyPayoutMigrationTest(unittest.TestCase):
         cls.sql = migration.read_text()
         pioneer_migration = (
             Path(__file__).parents[1]
-            / "drizzle/migrations/0043_add_pioneer_royalty_weight.sql"
+            / "drizzle/migrations/0044_quarter_superfan_pioneer_weight.sql"
         )
         cls.pioneer_sql = pioneer_migration.read_text()
 
@@ -24,14 +24,14 @@ class RoyaltyPayoutMigrationTest(unittest.TestCase):
         self.assertIn("WHEN tier = 'artist' THEN 500", self.sql)
         self.assertIn("WHEN tier = 'superfan' THEN 300", self.sql)
 
-    def test_pioneer_streams_count_at_half_superfan_weight(self):
-        self.assertIn("WHEN tp.sub_tier = 'artist' THEN 4", self.pioneer_sql)
-        self.assertIn("WHEN tp.sub_tier = 'superfan' THEN 2", self.pioneer_sql)
+    def test_pioneer_streams_count_at_quarter_superfan_weight(self):
+        self.assertIn("WHEN tp.sub_tier = 'artist' THEN 8", self.pioneer_sql)
+        self.assertIn("WHEN tp.sub_tier = 'superfan' THEN 4", self.pioneer_sql)
         self.assertIn("WHEN tp.sub_tier = 'pioneer' THEN 1", self.pioneer_sql)
         self.assertIn("AND tp.sub_tier IN ('artist','superfan','pioneer')", self.pioneer_sql)
 
     def test_admin_preview_uses_the_same_pioneer_weight(self):
-        self.assertEqual(self.pioneer_sql.count("WHEN tp.sub_tier = 'artist' THEN 4"), 2)
+        self.assertEqual(self.pioneer_sql.count("WHEN tp.sub_tier = 'artist' THEN 8"), 2)
         self.assertEqual(self.pioneer_sql.count("WHEN tp.sub_tier = 'pioneer' THEN 1"), 2)
 
     def test_backfill_excludes_the_unfinished_month(self):
