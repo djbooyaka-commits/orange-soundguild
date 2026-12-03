@@ -7,6 +7,7 @@ import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/integrations/supabase/client";
 import { RoyaltyPoolAdmin } from "@/components/RoyaltyPoolAdmin";
 import { MediaOptimizationAdmin } from "@/components/MediaOptimizationAdmin";
+import { PayoutsAdmin } from "@/components/PayoutsAdmin";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import {
@@ -59,6 +60,7 @@ const ADMIN_TABS = [
   { id: "users", label: "Users" },
   { id: "ads", label: "Ad scripts" },
   { id: "royalties", label: "Royalty pool" },
+  { id: "payouts", label: "Payouts" },
   { id: "accounting", label: "Site accounting" },
   { id: "media", label: "Media optimization" },
 ] as const;
@@ -332,6 +334,7 @@ function AdminPage() {
             {tab === "users" && <UsersAdmin />}
             {tab === "ads" && <AdScriptsAdmin />}
             {tab === "royalties" && <RoyaltyPoolAdmin />}
+            {tab === "payouts" && <PayoutsAdmin />}
             {tab === "accounting" && <SiteAccounting />}
             {tab === "media" && <MediaOptimizationAdmin />}
           </div>
