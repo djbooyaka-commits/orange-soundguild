@@ -60,7 +60,7 @@ export function PhoneRemote({ userId, mode = "phone" }: { userId: string; mode?:
   }, [mode]);
 
   useEffect(() => { void loadDevices(); }, [loadDevices]);
-  useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 5000); return () => clearInterval(i); }, []);
+  useEffect(() => { const i = setInterval(() => { if (!document.hidden) tick((n) => n + 1); }, 5000); return () => clearInterval(i); }, []);
 
   useEffect(() => {
     if (!activeId) return;
@@ -121,24 +121,42 @@ export function PhoneRemote({ userId, mode = "phone" }: { userId: string; mode?:
 
   // Realtime can't carry large frames, so poll the latest screen while watching.
   const lastFrameRef = useRef<string | null>(null);
-  const refreshFrame = useCallback(async () => {
-    if (!activeId) return;
+  // Returns true when a new frame arrived, so the poll loop can back off when the screen is still.
+  const refreshFrame = useCallback(async (): Promise<boolean> => {
+    if (!activeId) return false;
     const { data } = await supabase.from("remote_devices")
       .select("last_frame, last_seen, screen_width, screen_height").eq("id", activeId).maybeSingle();
-    if (!data) return;
-    if (data.last_frame && data.last_frame !== lastFrameRef.current) { lastFrameRef.current = data.last_frame; setFrameAt(Date.now()); }
+    if (!data) return false;
+    let changed = false;
+    if (data.last_frame && data.last_frame !== lastFrameRef.current) { lastFrameRef.current = data.last_frame; setFrameAt(Date.now()); changed = true; }
     setDevices((ds) => ds?.map((d) => (d.id === activeId && (d.last_frame !== data.last_frame || d.last_seen !== data.last_seen) ? { ...d, ...(data as Partial<Device>) } : d)) ?? ds);
+    return changed;
   }, [activeId]);
+  // Adaptive poll: fast while live and the screen changes, backs off when frames repeat or the
+  // device is asleep, and pauses entirely while this tab is hidden.
   useEffect(() => {
     if (!activeId || !paired) return;
     lastFrameRef.current = null;
-    void refreshFrame();
-    let busy = false;
-    const i = setInterval(async () => {
-      if (document.hidden || busy) return;
-      busy = true; try { await refreshFrame(); } finally { busy = false; }
-    }, watching ? (mode === "pc" ? 350 : 1000) : 15_000);
-    return () => clearInterval(i);
+    const base = watching ? (mode === "pc" ? 350 : 1000) : 15_000;
+    const max = watching ? (mode === "pc" ? 3000 : 5000) : 60_000;
+    let delay = base;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const run = async () => {
+      timer = undefined;
+      if (stopped || document.hidden) return;
+      let changed = false;
+      try { changed = await refreshFrame(); } catch { changed = false; }
+      delay = changed ? base : Math.min(max, Math.round(delay * 1.5));
+      if (!stopped && !document.hidden) timer = setTimeout(() => void run(), delay);
+    };
+    const onVis = () => {
+      if (document.hidden) { if (timer) clearTimeout(timer); timer = undefined; return; }
+      if (!timer) { delay = base; void run(); }
+    };
+    void run();
+    document.addEventListener("visibilitychange", onVis);
+    return () => { stopped = true; if (timer) clearTimeout(timer); document.removeEventListener("visibilitychange", onVis); };
   }, [activeId, paired, refreshFrame, mode, watching]);
 
   async function addDevice(name?: string) {
@@ -501,8 +519,10 @@ function MusicPlayed({ deviceId }: { deviceId: string }) {
       if (!stop) setPlays((data ?? []) as unknown as Play[]);
     };
     void load();
-    const t = setInterval(load, 20_000);
-    return () => { stop = true; clearInterval(t); };
+    const t = setInterval(() => { if (!document.hidden) void load(); }, 20_000);
+    const onVis = () => { if (!document.hidden) void load(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { stop = true; clearInterval(t); document.removeEventListener("visibilitychange", onVis); };
   }, [deviceId]);
   const today = (plays ?? []).filter((p) => new Date(p.started_at).toDateString() === new Date().toDateString()).length;
   return (

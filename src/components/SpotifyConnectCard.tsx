@@ -103,6 +103,7 @@ export function SpotifyConnectCard() {
   useEffect(() => {
     if (!status?.connected || !autoActive) return;
     const timer = setInterval(() => {
+      if (document.hidden) return;
       void (async () => {
         try {
           const r = await viewSyncFn();
@@ -120,10 +121,13 @@ export function SpotifyConnectCard() {
   // and auto-update countdown update live while the card is open.
   useEffect(() => {
     if (!status?.connected) return;
+    // Every 4 minutes, only while the tab is visible; catch up when it becomes visible again.
     const timer = setInterval(() => {
-      void refresh();
-    }, 60 * 1000);
-    return () => clearInterval(timer);
+      if (!document.hidden) void refresh();
+    }, 4 * 60 * 1000);
+    const onVis = () => { if (!document.hidden) void refresh(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onVis); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status?.connected]);
 
