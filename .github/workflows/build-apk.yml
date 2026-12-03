@@ -15,8 +15,6 @@ jobs:
   apk:
     name: Build OSG Remote APK
     runs-on: ubuntu-latest
-    env:
-      HAS_SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     defaults:
       run:
         working-directory: android
@@ -32,50 +30,30 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      # Reuse the existing debug-signing setup, but never rotate its key silently.
-      # For long-term distribution, configure ANDROID_KEYSTORE_BASE64 and passwords.
-      - name: Restore fallback signing key
-        if: ${{ env.HAS_SIGNING_KEY != 'true' }}
-        id: signing-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: osg-remote-signing-v1
-
+      # One permanent key lives in the repo so every build has the same signature
+      # and installs over the previous version. GitHub signing secrets still win if set.
       - name: Prepare signing key
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          CACHE_HIT: ${{ steps.signing-cache.outputs.cache-hit }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             test -n "$STORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD"
             printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/osg-release.keystore"
-            {
-              echo "OSG_KEYSTORE=$RUNNER_TEMP/osg-release.keystore"
-              echo "OSG_STORE_PASSWORD=$STORE_PASSWORD"
-              echo "OSG_KEY_ALIAS=$KEY_ALIAS"
-              echo "OSG_KEY_PASSWORD=$KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
-          elif [ "$CACHE_HIT" != "true" ]; then
-            if gh release download osg-remote-latest --repo "$REPOSITORY" --pattern update.json --dir "$RUNNER_TEMP/previous-update" >/dev/null 2>&1; then
-              echo "Signing cache is missing. Restore the original signing key with GitHub signing secrets; refusing to publish an incompatible update."
-              exit 1
-            fi
-            mkdir -p "$HOME/.android"
-            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000 >/dev/null 2>&1
+            KS="$RUNNER_TEMP/osg-release.keystore"
+          else
+            KS="$GITHUB_WORKSPACE/android/signing/osg-release.jks"
+            STORE_PASSWORD=osgremote; KEY_ALIAS=osgremote; KEY_PASSWORD=osgremote
           fi
-
-      - name: Save fallback signing key before publishing
-        if: ${{ steps.signing-cache.outputs.cache-hit != 'true' && env.OSG_KEYSTORE == '' }}
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: osg-remote-signing-v1
+          test -f "$KS"
+          {
+            echo "OSG_KEYSTORE=$KS"
+            echo "OSG_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "OSG_KEY_ALIAS=$KEY_ALIAS"
+            echo "OSG_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
       - name: Build APK
         run: gradle testReleaseUnitTest assembleRelease --no-daemon

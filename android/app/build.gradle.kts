@@ -12,8 +12,8 @@ android {
         // Android 11+ is required: screenshots come from the accessibility service.
         minSdk = 30
         targetSdk = 34
-        versionCode = 16
-        versionName = "3.4"
+        versionCode = 17
+        versionName = "3.5"
         buildConfigField("String", "SERVER_URL", "\"https://orangesoundguild.com\"")
     }
 
@@ -33,7 +33,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            // CI reuses a cached fallback key, or a durable key supplied in GitHub secrets.
+            // CI always signs with the permanent key (android/signing or GitHub secrets).
             signingConfig = signingConfigs.findByName("stableRelease") ?: signingConfigs.getByName("debug")
         }
     }
