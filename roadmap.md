@@ -50,3 +50,5 @@
 - [x] Games pages: hide the bottom audio player and add safe bottom spacing on 4-Way Chess.
 
 - [x] Dark mode: light/dark switch in the top bar with no white flash on load; profile avatar and Upload/Upgrade buttons no longer vanish on wide screens (top bar checked signed-in from 1280 to 2560 px).
+- [x] Streaming royalties: use actual subscription payment dates, preserve one payout per artist/month, and credit $27.94 in missed July-November payouts to four eligible artists.
+- [ ] Streaming royalties: Pioneer streams now count at half Superfan weight (Artist 4 / Superfan 2 / Pioneer 1) for future payouts; awaiting whether to reconcile earlier payouts before changing balances.

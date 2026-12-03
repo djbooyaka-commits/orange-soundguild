@@ -210,7 +210,7 @@ function RoyaltiesPage() {
           <div className="text-sm font-semibold">How the pool works</div>
           <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
             <li>• Every Artist sub adds $5 and every Superfan sub adds $3 to that month's pool.</li>
-            <li>• Plays by paid listeners are weighted: Artist listener = 2, Superfan listener = 1.</li>
+            <li>• Listener streams are weighted: Artist = 2, Superfan = 1, Pioneer = 0.5.</li>
             <li>• Your share = pool × (your weighted plays ÷ all eligible artists' weighted plays).</li>
             <li>• Payouts run on the 1st of each month and credit your balance automatically.</li>
           </ul>

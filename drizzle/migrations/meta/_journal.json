@@ -295,6 +295,20 @@
       "when": 1796174564020,
       "tag": "0041_add_points_and_submission_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796258903304,
+      "tag": "0042_fix_royalty_payout_dates_and_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796259009988,
+      "tag": "0043_add_pioneer_royalty_weight",
+      "breakpoints": true
     }
   ]
 }
