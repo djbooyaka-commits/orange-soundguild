@@ -2264,14 +2264,14 @@ export type Database = {
           {
             foreignKeyName: "spotify_helper_artist_catalog_cache_owner_id_fkey"
             columns: ["owner_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "spotify_helper_artist_catalog_cache_owner_id_fkey"
             columns: ["owner_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "profiles_public"
             referencedColumns: ["id"]
           },
@@ -2335,6 +2335,43 @@ export type Database = {
           },
           {
             foreignKeyName: "spotify_helper_daily_rotations_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      spotify_helper_rotation_artists: {
+        Row: {
+          added_at: string
+          artist_id: string
+          artist_name: string
+          owner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          added_at?: string
+          artist_id: string
+          artist_name?: string
+          owner_id: string
+        }
+        Update: {
+          added_at?: string
+          artist_id?: string
+          artist_name?: string
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "spotify_helper_rotation_artists_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spotify_helper_rotation_artists_owner_id_fkey"
             columns: ["owner_id"]
             isOneToOne: false
             referencedRelation: "profiles_public"

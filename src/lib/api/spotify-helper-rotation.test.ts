@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allocateDailyTracks, rotationDay } from './spotify-helper-rotation';
+import { allocateDailyTracks, parseSpotifyArtistId, rotationDay } from './spotify-helper-rotation';
 const lists = ['curator', 'beta:room'].map((id) => ({ id, name: id, spotify_playlist_id: id }));
 const songs = ['a', 'b', 'c'].map((id) => ({ id, name: id }));
 test('one different missing artist track per managed playlist', () => {
@@ -34,4 +34,9 @@ test('same Spotify playlist registered in two places gets only one daily track',
 test('daily picks reset at midnight UTC+8', () => {
   assert.equal(rotationDay(new Date('2026-12-05T15:59:59Z')), '2026-12-05');
   assert.equal(rotationDay(new Date('2026-12-05T16:00:00Z')), '2026-12-06');
+});
+test('artist links, URIs and IDs parse; other links do not', () => {
+  assert.equal(parseSpotifyArtistId('https://open.spotify.com/artist/1UajYLxDGr4g3N9EIJJtvJ?si=x'), '1UajYLxDGr4g3N9EIJJtvJ');
+  assert.equal(parseSpotifyArtistId('spotify:artist:1UajYLxDGr4g3N9EIJJtvJ'), '1UajYLxDGr4g3N9EIJJtvJ');
+  assert.equal(parseSpotifyArtistId('https://open.spotify.com/track/1UajYLxDGr4g3N9EIJJtvJ'), null);
 });

@@ -41,7 +41,7 @@ test('failed or incomplete Spotify reads never become an empty playlist', async 
 function rotationFixture() {
   type Row = Record<string, unknown>;
   const tables: Record<string, Row[]> = {
-    spotify_helper_artist_settings: [{ owner_id: 'owner', artist_id: artist }],
+    spotify_helper_rotation_artists: [{ owner_id: 'owner', artist_id: artist, artist_name: '' }],
     spotify_connections: [{ user_id: 'owner', access_token: 'test-token', expires_at: new Date(Date.now() + 3_600_000).toISOString() }],
     spotify_helper_artist_catalog_cache: [{ owner_id: 'owner', artist_id: artist, complete: true, refreshed_at: new Date().toISOString(), tracks: [{ id: track, name: 'My song' }], album_ids: [], next_album: 0 }],
     spotify_helper_daily_rotations: [],

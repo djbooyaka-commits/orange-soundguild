@@ -46,6 +46,14 @@ export async function loadDesktopQueue(db: Client, ownerId: string, artistRotati
       tracks: (roomSubs.data ?? []).filter((s) => s.playlist_id === p.id && spotifyId.test(s.spotify_track_id)).map(track),
     })),
   ] };
+  // Same Spotify playlist registered as a curator playlist and a room playlist: show it once.
+  const merged: typeof result.playlists = [];
+  for (const p of result.playlists) {
+    const same = merged.find((m) => m.spotify_playlist_id === p.spotify_playlist_id);
+    if (same) same.tracks.push(...p.tracks.filter((t) => !same.tracks.some((x) => x.uri === t.uri)));
+    else merged.push(p);
+  }
+  result.playlists = merged;
   if (artistRotation) {
     const { loadDailyArtistPicks } = await import('./spotify-helper-rotation.server');
     const reserved = new Map(result.playlists.map((p) => [p.spotify_playlist_id, new Set(result.playlists.filter((sibling) => sibling.spotify_playlist_id === p.spotify_playlist_id).flatMap((sibling) => sibling.tracks.map((t) => t.uri.slice('spotify:track:'.length))))]));

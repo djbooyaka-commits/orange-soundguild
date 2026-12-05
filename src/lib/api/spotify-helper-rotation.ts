@@ -42,3 +42,9 @@ export function allocateDailyTracks(
 export function rotationDay(now = new Date()): string {
   return new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
+/** Accepts open.spotify.com/artist/<id> links, spotify:artist:<id> URIs or a bare 22-char ID. */
+export function parseSpotifyArtistId(input: string): string | null {
+  const s = input.trim();
+  const m = s.match(/artist[/:]([A-Za-z0-9]{22})/) ?? s.match(/^([A-Za-z0-9]{22})$/);
+  return m?.[1] ?? null;
+}

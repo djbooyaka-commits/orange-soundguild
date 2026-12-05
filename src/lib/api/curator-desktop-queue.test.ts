@@ -47,8 +47,10 @@ function fixture() {
 test("desktop queue includes approved unadded Last.fm Spotify tracks alongside curator tracks", async () => {
   const { db } = fixture();
   const result = await loadDesktopQueue(db, "owner");
-  assert.deepEqual(result.playlists.map((p) => p.tracks.map((t) => t.id)), [["main-song"], ["room-song"]]);
-  assert.equal(result.playlists[1]?.spotify_playlist_id, "1234567890123456789012");
+  // The room and curator entries point at the same Spotify playlist, so it is listed once
+  // and the same song is not queued twice.
+  assert.deepEqual(result.playlists.map((p) => p.tracks.map((t) => t.id)), [["main-song"]]);
+  assert.equal(result.playlists[0]?.spotify_playlist_id, "1234567890123456789012");
 });
 
 test("confirmation marks both queues but cannot mark pending, foreign-room or non-Spotify submissions", async () => {

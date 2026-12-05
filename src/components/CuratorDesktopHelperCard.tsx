@@ -4,6 +4,7 @@ import { Copy, Download, KeyRound, Monitor } from "lucide-react";
 import { toast } from "sonner";
 import { createCuratorDesktopKey } from "@/lib/api/curator-desktop.functions";
 import { Button } from "@/components/ui/button";
+import { RotationArtistsPanel } from "@/components/RotationArtistsPanel";
 
 export function CuratorDesktopHelperCard() {
   const makeKey = useServerFn(createCuratorDesktopKey);
@@ -62,6 +63,7 @@ export function CuratorDesktopHelperCard() {
           </p>
         </div>
       )}
+      <RotationArtistsPanel />
     </div>
   );
 }
