@@ -1,0 +1,3 @@
+ALTER TABLE public.spotify_helper_rotation_artists ADD COLUMN source_type text NOT NULL DEFAULT 'artist' CHECK (source_type IN ('artist', 'playlist'));
+ALTER TABLE public.spotify_helper_artist_catalog_cache ADD COLUMN source_type text NOT NULL DEFAULT 'artist' CHECK (source_type IN ('artist', 'playlist'));
+COMMENT ON COLUMN public.spotify_helper_rotation_artists.source_type IS 'The stored artist_id and artist_name identify either an artist or a playlist song source; existing artist entries remain unchanged.';

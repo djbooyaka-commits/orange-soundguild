@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allocateDailyTracks, parseSpotifyArtistId, rotationDay } from './spotify-helper-rotation';
+import { allocateDailyTracks, parseSpotifyArtistId, parseSpotifyRotationSource, rotationDay } from './spotify-helper-rotation';
 const lists = ['curator', 'beta:room'].map((id) => ({ id, name: id, spotify_playlist_id: id }));
 const songs = ['a', 'b', 'c'].map((id) => ({ id, name: id }));
 test('one different missing artist track per managed playlist', () => {
@@ -39,4 +39,13 @@ test('artist links, URIs and IDs parse; other links do not', () => {
   assert.equal(parseSpotifyArtistId('https://open.spotify.com/artist/1UajYLxDGr4g3N9EIJJtvJ?si=x'), '1UajYLxDGr4g3N9EIJJtvJ');
   assert.equal(parseSpotifyArtistId('spotify:artist:1UajYLxDGr4g3N9EIJJtvJ'), '1UajYLxDGr4g3N9EIJJtvJ');
   assert.equal(parseSpotifyArtistId('https://open.spotify.com/track/1UajYLxDGr4g3N9EIJJtvJ'), null);
+});
+test('rotation sources accept playlist links and URIs, preserving artist input', () => {
+  const id = '1UajYLxDGr4g3N9EIJJtvJ';
+  assert.deepEqual(parseSpotifyRotationSource(`https://open.spotify.com/playlist/${id}?si=x`), { type: 'playlist', id });
+  assert.deepEqual(parseSpotifyRotationSource(`spotify:playlist:${id}`), { type: 'playlist', id });
+  assert.deepEqual(parseSpotifyRotationSource(`https://open.spotify.com/intl-en/artist/${id}`), { type: 'artist', id });
+  assert.deepEqual(parseSpotifyRotationSource(id), { type: 'artist', id });
+  assert.equal(parseSpotifyRotationSource(`https://example.com/playlist/${id}`), null);
+  assert.equal(parseSpotifyRotationSource(`https://open.spotify.com/track/${id}`), null);
 });

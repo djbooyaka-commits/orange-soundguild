@@ -2237,6 +2237,7 @@ export type Database = {
           owner_id: string
           refreshed_at: string
           retry_at: string | null
+          source_type: string
           tracks: NonNullable<Json>
         }
         ComputedFields: never
@@ -2248,6 +2249,7 @@ export type Database = {
           owner_id: string
           refreshed_at?: string
           retry_at?: string | null
+          source_type?: string
           tracks?: NonNullable<Json>
         }
         Update: {
@@ -2258,6 +2260,7 @@ export type Database = {
           owner_id?: string
           refreshed_at?: string
           retry_at?: string | null
+          source_type?: string
           tracks?: NonNullable<Json>
         }
         Relationships: [
@@ -2348,6 +2351,7 @@ export type Database = {
           artist_id: string
           artist_name: string
           owner_id: string
+          source_type: string
         }
         ComputedFields: never
         Insert: {
@@ -2355,12 +2359,14 @@ export type Database = {
           artist_id: string
           artist_name?: string
           owner_id: string
+          source_type?: string
         }
         Update: {
           added_at?: string
           artist_id?: string
           artist_name?: string
           owner_id?: string
+          source_type?: string
         }
         Relationships: [
           {

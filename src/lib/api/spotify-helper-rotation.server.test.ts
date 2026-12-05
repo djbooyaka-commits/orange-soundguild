@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchArtistCatalog, fetchPlaylistIds, loadDailyArtistPicks, confirmDailyArtistPicks } from './spotify-helper-rotation.server';
+import { fetchArtistCatalog, fetchPlaylistCatalog, fetchPlaylistIds, loadDailyArtistPicks, confirmDailyArtistPicks } from './spotify-helper-rotation.server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { rotationDay } from './spotify-helper-rotation';
@@ -101,4 +101,44 @@ test('foreign owners and playlists cannot read or confirm the daily artist picks
   assert.deepEqual(await loadDailyArtistPicks(db, 'stranger', lists, new Map()), []);
   assert.equal(await confirmDailyArtistPicks(db, 'stranger', ['pick'], lists), 0);
   assert.equal(await confirmDailyArtistPicks(db, 'owner', ['pick'], []), 0);
+});
+test('playlist source reads all pages, deduplicates songs and excludes local files and episodes', async () => {
+  const original = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input); urls.push(url);
+    return Response.json(url.includes('offset=50')
+      ? { items: [{ track: { id: track, name: 'First', artists: [{ name: 'Singer' }] } }, { item: { id: artist, name: 'Second' } }], next: null }
+      : { items: [{ item: { id: track, name: 'First', artists: [{ name: 'Singer' }] } }, { item: null }, { item: { id: artist, is_local: true } }, { item: { id: artist, type: 'episode' } }], next: `https://api.spotify.com/v1/playlists/${artist}/items?offset=50` });
+  };
+  try {
+    assert.deepEqual(await fetchPlaylistCatalog(artist, 'test-token'), [{ id: track, name: 'First — Singer' }, { id: artist, name: 'Second' }]);
+    assert.equal(urls.length, 2);
+    assert.ok(urls.every((url) => url.includes('/playlists/')));
+  } finally { globalThis.fetch = original; }
+});
+test('failed playlist source pages do not return a partial catalog', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (input) => String(input).includes('offset=50')
+    ? new Response('', { status: 429, headers: { 'retry-after': '60' } })
+    : Response.json({ items: [{ item: { id: track, name: 'First' } }], next: `https://api.spotify.com/v1/playlists/${artist}/items?offset=50` });
+  try { await assert.rejects(fetchPlaylistCatalog(artist, 'test-token'), /Spotify is busy/); }
+  finally { globalThis.fetch = original; }
+});
+test('cached playlist songs feed daily picks without scanning artist releases', async () => {
+  const { db, tables } = rotationFixture();
+  const source = tables['spotify_helper_rotation_artists']?.[0];
+  const cache = tables['spotify_helper_artist_catalog_cache']?.[0];
+  if (!source || !cache) throw new Error('Missing fixture');
+  source['source_type'] = 'playlist'; cache['source_type'] = 'playlist';
+  const urls: string[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (input) => { urls.push(String(input)); return Response.json({ items: [], next: null }); };
+  try {
+    const picks = await loadDailyArtistPicks(db, 'owner', [{ id: 'target', name: 'Target', spotify_playlist_id: artist }], new Map());
+    assert.equal(picks.length, 1);
+    assert.equal(picks[0]?.trackId, track);
+    assert.equal(urls.length, 1);
+    assert.ok(urls.every((url) => url.includes('/playlists/')));
+  } finally { globalThis.fetch = original; }
 });

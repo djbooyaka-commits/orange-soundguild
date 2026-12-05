@@ -44,7 +44,19 @@ export function rotationDay(now = new Date()): string {
 }
 /** Accepts open.spotify.com/artist/<id> links, spotify:artist:<id> URIs or a bare 22-char ID. */
 export function parseSpotifyArtistId(input: string): string | null {
+  const source = parseSpotifyRotationSource(input);
+  return source?.type === 'artist' ? source.id : null;
+}
+
+export function parseSpotifyRotationSource(input: string): { type: 'artist' | 'playlist'; id: string } | null {
   const s = input.trim();
-  const m = s.match(/artist[/:]([A-Za-z0-9]{22})/) ?? s.match(/^([A-Za-z0-9]{22})$/);
-  return m?.[1] ?? null;
+  if (/^[A-Za-z0-9]{22}$/.test(s)) return { type: 'artist', id: s };
+  const uri = s.match(/^spotify:(artist|playlist):([A-Za-z0-9]{22})$/);
+  if (uri?.[2]) return { type: uri[1] === 'playlist' ? 'playlist' : 'artist', id: uri[2] };
+  try {
+    const url = new URL(s);
+    if (url.protocol !== 'https:' || url.hostname !== 'open.spotify.com') return null;
+    const match = url.pathname.match(/^\/(?:intl-[a-z]{2}\/)?(artist|playlist)\/([A-Za-z0-9]{22})\/?$/);
+    return match?.[2] ? { type: match[1] === 'playlist' ? 'playlist' : 'artist', id: match[2] } : null;
+  } catch { return null; }
 }

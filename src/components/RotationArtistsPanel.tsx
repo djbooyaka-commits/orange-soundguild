@@ -24,37 +24,35 @@ export function RotationArtistsPanel() {
 
   const addM = useMutation({
     mutationFn: (l: string) => add({ data: { link: l } }),
-    onSuccess: (a) => { setLink(""); toast.success(`Added ${a.artist_name || "artist"}`); refresh(); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not add artist"),
+    onSuccess: (a) => { setLink(""); toast.success(`Added ${a.artist_name || "source"}`); refresh(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not add source"),
   });
   const removeM = useMutation({
     mutationFn: (artistId: string) => remove({ data: { artistId } }),
     onSuccess: refresh,
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not remove artist"),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not remove source"),
   });
 
   return (
     <div className="mt-4 border-t border-border pt-4">
-      <h3 className="font-semibold">Artists in rotation</h3>
-      <p className="text-sm text-muted-foreground">
-        Every day each of your Spotify playlists gets 1 random song from these artists that it doesn't have yet — a different song for each playlist. It shows up in the Helper when you press Load queue.
-      </p>
+      <h3 className="font-semibold">Song sources in rotation</h3>
       <form
         className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2"
         onSubmit={(e) => { e.preventDefault(); if (link.trim()) addM.mutate(link); }}
       >
-        <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Spotify artist link, e.g. open.spotify.com/artist/…" />
+        <Input value={link} onChange={(e) => setLink(e.target.value)} aria-label="Spotify song source" placeholder="Spotify artist or playlist link" />
         <Button type="submit" size="sm" disabled={addM.isPending || !link.trim()} className="shrink-0"><Plus /> Add</Button>
       </form>
       <ul className="mt-3 space-y-1">
         {artists.isLoading && <li className="text-sm text-muted-foreground">Loading…</li>}
-        {artists.data?.length === 0 && <li className="text-sm text-muted-foreground">No artists yet.</li>}
+        {artists.data?.length === 0 && <li className="text-sm text-muted-foreground">No song sources yet.</li>}
         {artists.data?.map((a) => (
           <li key={a.artist_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-background px-3 py-1.5">
-            <a href={`https://open.spotify.com/artist/${a.artist_id}`} target="_blank" rel="noreferrer" className="truncate text-sm hover:underline">
+            <a href={`https://open.spotify.com/${a.source_type}/${a.artist_id}`} target="_blank" rel="noreferrer" className="truncate text-sm hover:underline">
               {a.artist_name || a.artist_id}
+              <span className="ml-2 text-xs text-muted-foreground">{a.source_type === "playlist" ? "Playlist" : "Artist"}</span>
             </a>
-            <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Remove artist"
+            <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={`Remove ${a.artist_name || a.artist_id}`}
               disabled={removeM.isPending} onClick={() => removeM.mutate(a.artist_id)}>
               <X className="h-4 w-4" />
             </Button>

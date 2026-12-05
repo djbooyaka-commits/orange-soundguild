@@ -92,6 +92,44 @@ async function cachedArtistCatalog(db: Client, ownerId: string, artistId: string
   }
   return [...tracks.values()];
 }
+/** Playlist sources read full pages, never one request per album. */
+export async function fetchPlaylistCatalog(playlistId: string, token: string): Promise<RotationTrack[]> {
+  const items = await pages(`https://api.spotify.com/v1/playlists/${playlistId}/items?limit=50&additional_types=track`, token);
+  const tracks = new Map<string, RotationTrack>();
+  for (const raw of items) {
+    const item = record(raw), t = record(item['item'] ?? item['track']);
+    const id = t['id'];
+    if (typeof id !== 'string' || !idPattern.test(id) || t['is_local'] === true || (t['type'] && t['type'] !== 'track')) continue;
+    const names = Array.isArray(t['artists']) ? t['artists'].map((a) => record(a)['name']).filter((n): n is string => typeof n === 'string').join(', ') : '';
+    const name = typeof t['name'] === 'string' ? t['name'] : id;
+    tracks.set(id, { id, name: names ? `${name} — ${names}` : name });
+  }
+  return [...tracks.values()];
+}
+async function cachedPlaylistCatalog(db: Client, ownerId: string, playlistId: string, token: string): Promise<RotationTrack[]> {
+  const saved = await db.from('spotify_helper_artist_catalog_cache').select('*').eq('owner_id', ownerId).eq('artist_id', playlistId).maybeSingle();
+  if (saved.error) throw new Error('Could not read saved playlist source');
+  const cache = saved.data;
+  if (cache?.source_type === 'playlist' && cache.complete && Date.now() - Date.parse(cache.refreshed_at) < 86_400_000) {
+    return (Array.isArray(cache.tracks) ? cache.tracks : []).flatMap((raw) => {
+      const t = record(raw);
+      return typeof t['id'] === 'string' && typeof t['name'] === 'string' ? [{ id: t['id'], name: t['name'] }] : [];
+    });
+  }
+  if (cache?.retry_at && Date.parse(cache.retry_at) > Date.now()) throw new Error('Spotify is busy. Try loading the queue again after the cooldown.');
+  let tracks: RotationTrack[];
+  try { tracks = await fetchPlaylistCatalog(playlistId, token); }
+  catch (error) {
+    if (error instanceof SpotifyReadError && error.retryAt) {
+      const retry = await db.from('spotify_helper_artist_catalog_cache').upsert({ owner_id: ownerId, artist_id: playlistId, source_type: 'playlist', retry_at: error.retryAt }, { onConflict: 'owner_id,artist_id' });
+      if (retry.error) throw new Error('Could not save Spotify cooldown');
+    }
+    throw error;
+  }
+  const result = await db.from('spotify_helper_artist_catalog_cache').upsert({ owner_id: ownerId, artist_id: playlistId, source_type: 'playlist', album_ids: [], tracks, next_album: 0, complete: true, refreshed_at: new Date().toISOString(), retry_at: null }, { onConflict: 'owner_id,artist_id' });
+  if (result.error) throw new Error('Could not save playlist source songs');
+  return tracks;
+}
 export async function fetchPlaylistIds(playlistId: string, token: string): Promise<Set<string>> {
   const items = await pages(`https://api.spotify.com/v1/playlists/${playlistId}/items?limit=50&additional_types=track`, token);
   const ids = new Set<string>();
@@ -113,7 +151,7 @@ function parsePicks(value: Json): DailyPick[] {
   });
 }
 export async function loadDailyArtistPicks(db: Client, ownerId: string, playlists: RotationPlaylist[], reserved: Map<string, Set<string>>): Promise<DailyPick[]> {
-  const artists = await db.from('spotify_helper_rotation_artists').select('artist_id, artist_name').eq('owner_id', ownerId).order('added_at');
+  const artists = await db.from('spotify_helper_rotation_artists').select('artist_id, artist_name, source_type').eq('owner_id', ownerId).order('added_at').limit(25);
   if (artists.error) throw new Error('Could not read artists in rotation');
   if (!artists.data?.length || !playlists.length) return [];
   const day = rotationDay();
@@ -127,7 +165,10 @@ export async function loadDailyArtistPicks(db: Client, ownerId: string, playlist
   if (!picks) {
     const start = Date.now();
     for (const a of artists.data) {
-      for (const t of await cachedArtistCatalog(db, ownerId, a.artist_id, token, start)) catalog.push({ id: t.id, name: a.artist_name ? `${t.name} — ${a.artist_name}` : t.name });
+      const tracks = a.source_type === 'playlist'
+        ? await cachedPlaylistCatalog(db, ownerId, a.artist_id, token)
+        : await cachedArtistCatalog(db, ownerId, a.artist_id, token, start);
+      for (const t of tracks) catalog.push({ id: t.id, name: a.source_type !== 'playlist' && a.artist_name ? `${t.name} — ${a.artist_name}` : t.name });
     }
   }
   const present = new Map<string, Set<string>>();
