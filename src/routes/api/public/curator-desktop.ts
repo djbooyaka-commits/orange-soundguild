@@ -25,8 +25,8 @@ export const Route = createFileRoute("/api/public/curator-desktop")({
         const { loadDesktopQueue, markDesktopTracksAdded } = await import("@/lib/api/curator-desktop-queue.server");
         try {
           return json(parsed.data.action === "mark_added"
-            ? await markDesktopTracksAdded(supabaseAdmin, curatorId, parsed.data.ids ?? [])
-            : await loadDesktopQueue(supabaseAdmin, curatorId));
+            ? await markDesktopTracksAdded(supabaseAdmin, curatorId, parsed.data.ids ?? [], true)
+            : await loadDesktopQueue(supabaseAdmin, curatorId, true));
         } catch (error) {
           return json({ error: error instanceof Error ? error.message : "Could not load queue" }, 500);
         }

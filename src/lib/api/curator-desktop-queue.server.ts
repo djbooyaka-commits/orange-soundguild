@@ -16,7 +16,7 @@ async function ownedSpotifyRoomPlaylists(db: Client, ownerId: string) {
     .map((p) => ({ ...p, roomName: rooms.data?.find((r) => r.id === p.room_id)?.name ?? "Last.fm room" }));
 }
 
-export async function loadDesktopQueue(db: Client, ownerId: string) {
+export async function loadDesktopQueue(db: Client, ownerId: string, artistRotation = false) {
   const [subs, playlists, roomPlaylists] = await Promise.all([
     db.from("curator_submissions")
       .select("id, spotify_track_id, spotify_track_name, curator_playlist_id")
@@ -36,7 +36,7 @@ export async function loadDesktopQueue(db: Client, ownerId: string) {
   if (roomSubs.error) throw new Error("Could not load Last.fm queue");
   const track = (s: { id: string; spotify_track_id: string; spotify_track_name: string | null }) =>
     ({ id: s.id, uri: `spotify:track:${s.spotify_track_id}`, name: s.spotify_track_name ?? s.spotify_track_id });
-  return { playlists: [
+  const result = { playlists: [
     ...(playlists.data ?? []).filter((p) => spotifyId.test(p.spotify_playlist_id)).map((p) => ({
       id: p.id, name: p.name, spotify_playlist_id: p.spotify_playlist_id,
       tracks: (subs.data ?? []).filter((s) => s.curator_playlist_id === p.id && spotifyId.test(s.spotify_track_id)).map(track),
@@ -46,11 +46,21 @@ export async function loadDesktopQueue(db: Client, ownerId: string) {
       tracks: (roomSubs.data ?? []).filter((s) => s.playlist_id === p.id && spotifyId.test(s.spotify_track_id)).map(track),
     })),
   ] };
+  if (artistRotation) {
+    const { loadDailyArtistPicks } = await import('./spotify-helper-rotation.server');
+    const reserved = new Map(result.playlists.map((p) => [p.spotify_playlist_id, new Set(result.playlists.filter((sibling) => sibling.spotify_playlist_id === p.spotify_playlist_id).flatMap((sibling) => sibling.tracks.map((t) => t.uri.slice('spotify:track:'.length))))]));
+    const picks = await loadDailyArtistPicks(db, ownerId, result.playlists, reserved);
+    for (const pick of picks) {
+      const playlist = result.playlists.find((p) => p.id === pick.playlistId);
+      playlist?.tracks.push({ id: pick.id, uri: `spotify:track:${pick.trackId}`, name: pick.name });
+    }
+  }
+  return result;
 }
 
 // UUID-only IDs remain compatible with the existing Windows app. Each table is
 // independently owner/playlist scoped; a supplied ID never grants write access.
-export async function markDesktopTracksAdded(db: Client, ownerId: string, ids: string[]) {
+export async function markDesktopTracksAdded(db: Client, ownerId: string, ids: string[], artistRotation = false) {
   if (!ids.length) return { updated: 0 };
   const roomPlaylists = await ownedSpotifyRoomPlaylists(db, ownerId);
   const curatorResult = await db.from("curator_submissions")
@@ -63,5 +73,15 @@ export async function markDesktopTracksAdded(db: Client, ownerId: string, ids: s
       .eq("added_to_spotify", false).in("id", ids).select("id")
     : { data: [], error: null };
   if (roomResult.error) throw new Error("Could not update Last.fm queue; reload and retry");
-  return { updated: (curatorResult.data?.length ?? 0) + (roomResult.data?.length ?? 0) };
+  let dailyUpdated = 0;
+  if (artistRotation) {
+    const curatorPlaylists = await db.from('curator_playlists').select('id, name, spotify_playlist_id').eq('curator_id', ownerId);
+    if (curatorPlaylists.error) throw new Error('Could not check playlist ownership');
+    const { confirmDailyArtistPicks } = await import('./spotify-helper-rotation.server');
+    dailyUpdated = await confirmDailyArtistPicks(db, ownerId, ids, [
+      ...(curatorPlaylists.data ?? []),
+      ...roomPlaylists.map((p) => ({ ...p, id: `beta:${p.id}` })),
+    ]);
+  }
+  return { updated: (curatorResult.data?.length ?? 0) + (roomResult.data?.length ?? 0) + dailyUpdated };
 }

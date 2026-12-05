@@ -316,6 +316,20 @@
       "when": 1796260736455,
       "tag": "0044_quarter_superfan_pioneer_weight",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796448344789,
+      "tag": "0045_spotify_helper_daily_artist_rotation",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796448558850,
+      "tag": "0046_spotify_helper_artist_catalog_cache",
+      "breakpoints": true
     }
   ]
 }

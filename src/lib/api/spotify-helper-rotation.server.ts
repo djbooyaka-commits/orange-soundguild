@@ -1,0 +1,152 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database, Json } from '@/integrations/supabase/types';
+import { getBetaAccessToken } from './beta-spotify.server';
+import { allocateDailyTracks, rotationDay, type DailyPick, type RotationPlaylist, type RotationTrack } from './spotify-helper-rotation';
+
+type Client = SupabaseClient<Database>;
+type Page = { items?: unknown[]; next?: string | null };
+const idPattern = /^[A-Za-z0-9]{22}$/;
+class SpotifyReadError extends Error {
+  retryAt: string | null;
+  constructor(status: number, retryAfter: string | null) {
+    super(status === 429 ? 'Spotify is busy. Daily artist shuffle progress is saved; load the queue again later.' : `Daily artist shuffle: Spotify returned ${status}. Retry later${status === 401 ? ' or reconnect Spotify on your profile' : ''}.`);
+    this.retryAt = status === 429 ? new Date(Date.now() + Math.max(60, Number(retryAfter) || 60) * 1000).toISOString() : null;
+  }
+}
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? value as Record<string, unknown> : {};
+}
+async function spotifyPage(url: string, token: string): Promise<Page> {
+  if (!url.startsWith('https://api.spotify.com/v1/')) throw new Error('Invalid Spotify page');
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) {
+    console.error('Spotify daily shuffle read failed', new URL(url).pathname, res.status, await res.text());
+    throw new SpotifyReadError(res.status, res.headers.get('retry-after'));
+  }
+  return await res.json() as Page;
+}
+async function pages(url: string, token: string): Promise<unknown[]> {
+  let next: string | null = url;
+  const out: unknown[] = [];
+  for (let i = 0; next && i < 200; i++) {
+    const page = await spotifyPage(next, token);
+    if (!Array.isArray(page.items)) throw new Error('Daily artist shuffle: Spotify returned an incomplete list; no tracks were selected.');
+    out.push(...page.items);
+    next = page.next ?? null;
+  }
+  if (next) throw new Error('Daily artist shuffle: list too large to verify safely.');
+  return out;
+}
+export async function fetchArtistCatalog(artistId: string, token: string): Promise<RotationTrack[]> {
+  const albums = await pages(`https://api.spotify.com/v1/artists/${artistId}/albums?include_groups=album,single,appears_on,compilation&limit=10`, token);
+  const tracks = new Map<string, RotationTrack>();
+  for (const albumId of new Set(albums.map((a) => record(a)['id']).filter((id): id is string => typeof id === 'string' && idPattern.test(id)))) {
+    for (const raw of await pages(`https://api.spotify.com/v1/albums/${albumId}/tracks?limit=50`, token)) {
+      const t = record(raw), id = t['id'], artists = t['artists'];
+      if (typeof id === 'string' && idPattern.test(id) && Array.isArray(artists) && artists.some((a) => record(a)['id'] === artistId)) {
+        tracks.set(id, { id, name: typeof t['name'] === 'string' ? t['name'] : id });
+      }
+    }
+  }
+  return [...tracks.values()];
+}
+async function cachedArtistCatalog(db: Client, ownerId: string, artistId: string, token: string): Promise<RotationTrack[]> {
+  const start = Date.now();
+  const saved = await db.from('spotify_helper_artist_catalog_cache').select('*').eq('owner_id', ownerId).maybeSingle();
+  if (saved.error) throw new Error('Could not read saved artist catalog');
+  let cache = saved.data;
+  if (cache?.retry_at && Date.parse(cache.retry_at) > Date.now()) throw new Error('Spotify is busy. Your artist scan is saved; load the queue again after ' + new Date(cache.retry_at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Singapore' }) + ' (UTC+8).');
+  if (!cache || cache.artist_id !== artistId || (cache.complete && Date.now() - Date.parse(cache.refreshed_at) > 7 * 86_400_000)) {
+    const albums = await pages(`https://api.spotify.com/v1/artists/${artistId}/albums?include_groups=album,single,appears_on,compilation&limit=10`, token);
+    const albumIds = [...new Set(albums.map((a) => record(a)['id']).filter((id): id is string => typeof id === 'string' && idPattern.test(id)))];
+    const result = await db.from('spotify_helper_artist_catalog_cache').upsert({ owner_id: ownerId, artist_id: artistId, album_ids: albumIds, tracks: [], next_album: 0, complete: false, refreshed_at: new Date().toISOString(), retry_at: null }).select('*').single();
+    if (result.error || !result.data) throw new Error('Could not save artist catalog');
+    cache = result.data;
+  }
+  const albumIds = Array.isArray(cache.album_ids) ? cache.album_ids.filter((id): id is string => typeof id === 'string') : [];
+  const tracks = new Map<string, RotationTrack>();
+  for (const raw of Array.isArray(cache.tracks) ? cache.tracks : []) {
+    const t = record(raw);
+    if (typeof t['id'] === 'string' && typeof t['name'] === 'string') tracks.set(t['id'], { id: t['id'], name: t['name'] });
+  }
+  if (cache.complete) return [...tracks.values()];
+  for (let i = cache.next_album; i < albumIds.length; i++) {
+    if (Date.now() - start > 12_000) throw new Error(`Artist catalog scan saved (${i}/${albumIds.length} releases). Load the queue again to continue.`);
+    const albumId = albumIds[i];
+    if (!albumId) continue;
+    let albumTracks: unknown[];
+    try { albumTracks = await pages(`https://api.spotify.com/v1/albums/${albumId}/tracks?limit=50`, token); }
+    catch (error) {
+      if (error instanceof SpotifyReadError && error.retryAt) await db.from('spotify_helper_artist_catalog_cache').update({ retry_at: error.retryAt }).eq('owner_id', ownerId);
+      throw error;
+    }
+    for (const raw of albumTracks) {
+      const t = record(raw), id = t['id'], artists = t['artists'];
+      if (typeof id === 'string' && idPattern.test(id) && Array.isArray(artists) && artists.some((a) => record(a)['id'] === artistId)) tracks.set(id, { id, name: typeof t['name'] === 'string' ? t['name'] : id });
+    }
+    const update = await db.from('spotify_helper_artist_catalog_cache').update({ tracks: [...tracks.values()].map((t) => ({ id: t.id, name: t.name })), next_album: i + 1, complete: i + 1 === albumIds.length, retry_at: null }).eq('owner_id', ownerId);
+    if (update.error) throw new Error('Could not save artist scan progress');
+  }
+  if (!albumIds.length) {
+    const update = await db.from('spotify_helper_artist_catalog_cache').update({ complete: true }).eq('owner_id', ownerId);
+    if (update.error) throw new Error('Could not save empty artist catalog');
+  }
+  return [...tracks.values()];
+}
+export async function fetchPlaylistIds(playlistId: string, token: string): Promise<Set<string>> {
+  const items = await pages(`https://api.spotify.com/v1/playlists/${playlistId}/items?limit=50&additional_types=track`, token);
+  const ids = new Set<string>();
+  for (const raw of items) {
+    const item = record(raw), t = record(item['item'] ?? item['track']);
+    const id = t['id'];
+    if (typeof id === 'string') ids.add(id);
+    const linked = record(t['linked_from'])['id'];
+    if (typeof linked === 'string') ids.add(linked);
+  }
+  return ids;
+}
+function parsePicks(value: Json): DailyPick[] {
+  if (!Array.isArray(value)) throw new Error('Could not read daily artist picks');
+  return value.map((raw) => {
+    const p = record(raw);
+    if (typeof p['id'] !== 'string' || typeof p['playlistId'] !== 'string' || typeof p['playlistSpotifyId'] !== 'string' || typeof p['trackId'] !== 'string' || typeof p['name'] !== 'string' || typeof p['confirmed'] !== 'boolean') throw new Error('Invalid daily artist pick');
+    return { id: p['id'], playlistId: p['playlistId'], playlistSpotifyId: p['playlistSpotifyId'], trackId: p['trackId'], name: p['name'], confirmed: p['confirmed'] };
+  });
+}
+export async function loadDailyArtistPicks(db: Client, ownerId: string, playlists: RotationPlaylist[], reserved: Map<string, Set<string>>): Promise<DailyPick[]> {
+  const settings = await db.from('spotify_helper_artist_settings').select('artist_id').eq('owner_id', ownerId).maybeSingle();
+  if (settings.error) throw new Error('Could not read artist shuffle settings');
+  if (!settings.data || !playlists.length) return [];
+  const day = rotationDay();
+  const saved = await db.from('spotify_helper_daily_rotations').select('picks').eq('owner_id', ownerId).eq('rotation_day', day).maybeSingle();
+  if (saved.error) throw new Error('Could not read daily artist shuffle');
+  let picks = saved.data ? parsePicks(saved.data.picks) : null;
+  if (picks && !picks.some((p) => !p.confirmed)) return [];
+  const token = await getBetaAccessToken(ownerId, db);
+  if (!token) throw new Error('Daily artist shuffle: connect Spotify on your profile first.');
+  const catalog = picks ? [] : await cachedArtistCatalog(db, ownerId, settings.data.artist_id, token);
+  const present = new Map<string, Set<string>>();
+  const pendingPicks = picks;
+  const needed = pendingPicks ? playlists.filter((p) => pendingPicks.some((t) => !t.confirmed && t.playlistSpotifyId === p.spotify_playlist_id)) : playlists;
+  const unique = [...new Set(needed.map((p) => p.spotify_playlist_id))];
+  for (let i = 0; i < unique.length; i += 4) {
+    await Promise.all(unique.slice(i, i + 4).map(async (id) => { present.set(id, await fetchPlaylistIds(id, token)); }));
+  }
+  if (!picks) {
+    const candidates = allocateDailyTracks(playlists, catalog, present, reserved);
+    const result = await db.rpc('save_spotify_helper_rotation', { _owner_id: ownerId, _day: day, _picks: candidates as unknown as Json });
+    if (result.error) throw new Error('Could not save daily artist shuffle; reload and retry');
+    picks = parsePicks(result.data);
+  }
+  return picks.filter((p) => !p.confirmed && playlists.some((list) => list.id === p.playlistId && list.spotify_playlist_id === p.playlistSpotifyId) && !present.get(p.playlistSpotifyId)?.has(p.trackId) && !reserved.get(p.playlistSpotifyId)?.has(p.trackId));
+}
+
+export async function confirmDailyArtistPicks(db: Client, ownerId: string, ids: string[], playlists: RotationPlaylist[]): Promise<number> {
+  const rows = await db.from('spotify_helper_daily_rotations').select('picks').eq('owner_id', ownerId).order('rotation_day', { ascending: false }).limit(2);
+  if (rows.error) throw new Error('Could not read daily artist confirmations');
+  const allowed = (rows.data ?? []).flatMap((r) => parsePicks(r.picks)).filter((p) => !p.confirmed && ids.includes(p.id) && playlists.some((list) => list.id === p.playlistId && list.spotify_playlist_id === p.playlistSpotifyId)).map((p) => p.id);
+  if (!allowed.length) return 0;
+  const result = await db.rpc('confirm_spotify_helper_rotation', { _owner_id: ownerId, _ids: allowed });
+  if (result.error) throw new Error('Could not confirm daily artist tracks; reload and retry');
+  return result.data;
+}

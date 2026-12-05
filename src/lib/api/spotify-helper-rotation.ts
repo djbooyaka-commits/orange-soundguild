@@ -1,0 +1,44 @@
+export type RotationTrack = { id: string; name: string };
+export type RotationPlaylist = { id: string; spotify_playlist_id: string; name: string };
+export type DailyPick = {
+  id: string; playlistId: string; playlistSpotifyId: string;
+  trackId: string; name: string; confirmed: boolean;
+};
+
+/** Randomized maximum matching: scarce choices must not waste a usable track. */
+export function allocateDailyTracks(
+  playlists: RotationPlaylist[], catalog: RotationTrack[],
+  present: Map<string, Set<string>>, reserved = new Map<string, Set<string>>(),
+  random: () => number = Math.random,
+): DailyPick[] {
+  const uniquePlaylists = [...new Map(playlists.map((p) => [p.spotify_playlist_id, p])).values()];
+  const shuffled = [...new Map(catalog.map((t) => [t.id, t])).values()];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    const a = shuffled[i], b = shuffled[j];
+    if (a && b) { shuffled[i] = b; shuffled[j] = a; }
+  }
+  const choices = new Map(uniquePlaylists.map((p) => [p.id, shuffled.filter((t) =>
+    !present.get(p.spotify_playlist_id)?.has(t.id) && !reserved.get(p.spotify_playlist_id)?.has(t.id))]));
+  const assigned = new Map<string, RotationPlaylist>();
+  function match(p: RotationPlaylist, visited: Set<string>): boolean {
+    for (const t of choices.get(p.id) ?? []) {
+      if (visited.has(t.id)) continue;
+      visited.add(t.id);
+      const previous = assigned.get(t.id);
+      if (!previous || match(previous, visited)) { assigned.set(t.id, p); return true; }
+    }
+    return false;
+  }
+  for (const p of uniquePlaylists) match(p, new Set());
+  return [...assigned].map(([trackId, p]) => ({
+    id: crypto.randomUUID(), playlistId: p.id, playlistSpotifyId: p.spotify_playlist_id,
+    trackId, name: `Daily artist track: ${shuffled.find((t) => t.id === trackId)?.name ?? trackId}`,
+    confirmed: false,
+  }));
+}
+
+/** Daily reset follows the owner's UTC+8 calendar, not the server's timezone. */
+export function rotationDay(now = new Date()): string {
+  return new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}

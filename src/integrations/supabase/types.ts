@@ -2228,6 +2228,120 @@ export type Database = {
         }
         Relationships: []
       }
+      spotify_helper_artist_catalog_cache: {
+        Row: {
+          album_ids: NonNullable<Json>
+          artist_id: string
+          complete: boolean
+          next_album: number
+          owner_id: string
+          refreshed_at: string
+          retry_at: string | null
+          tracks: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          album_ids?: NonNullable<Json>
+          artist_id: string
+          complete?: boolean
+          next_album?: number
+          owner_id: string
+          refreshed_at?: string
+          retry_at?: string | null
+          tracks?: NonNullable<Json>
+        }
+        Update: {
+          album_ids?: NonNullable<Json>
+          artist_id?: string
+          complete?: boolean
+          next_album?: number
+          owner_id?: string
+          refreshed_at?: string
+          retry_at?: string | null
+          tracks?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "spotify_helper_artist_catalog_cache_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spotify_helper_artist_catalog_cache_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: true
+            referencedRelation: "profiles_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      spotify_helper_artist_settings: {
+        Row: {
+          artist_id: string
+          owner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          artist_id: string
+          owner_id: string
+        }
+        Update: {
+          artist_id?: string
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "spotify_helper_artist_settings_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spotify_helper_artist_settings_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: true
+            referencedRelation: "profiles_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      spotify_helper_daily_rotations: {
+        Row: {
+          owner_id: string
+          picks: NonNullable<Json>
+          rotation_day: string
+        }
+        ComputedFields: never
+        Insert: {
+          owner_id: string
+          picks?: NonNullable<Json>
+          rotation_day: string
+        }
+        Update: {
+          owner_id?: string
+          picks?: NonNullable<Json>
+          rotation_day?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "spotify_helper_daily_rotations_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spotify_helper_daily_rotations_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       spotify_user_apps: {
         Row: {
           client_id: string
@@ -2791,6 +2905,10 @@ export type Database = {
       }
       claim_referral: { Args: { _code: string }; Returns: boolean }
       claim_track_code: { Args: { _code: string }; Returns: string }
+      confirm_spotify_helper_rotation: {
+        Args: { _ids: string[]; _owner_id: string }
+        Returns: number
+      }
       create_pioneer_invite: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -3228,6 +3346,10 @@ export type Database = {
           paid_amount_cents: number
           paid_user_id: string
         }[]
+      }
+      save_spotify_helper_rotation: {
+        Args: { _day: string; _owner_id: string; _picks: Json }
+        Returns: Json
       }
       search_profiles_by_username: {
         Args: { _q: string }
