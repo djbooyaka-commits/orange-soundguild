@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allocateDailyTracks, parseSpotifyArtistId, parseSpotifyRotationSource, rotationDay } from './spotify-helper-rotation';
+import { allocateDailyTracks, parseSpotifyArtistId, parseSpotifyRotationSource, parseSpotifyTrackIds, rotationDay } from './spotify-helper-rotation';
 const lists = ['curator', 'beta:room'].map((id) => ({ id, name: id, spotify_playlist_id: id }));
 const songs = ['a', 'b', 'c'].map((id) => ({ id, name: id }));
 test('one different missing artist track per managed playlist', () => {
@@ -48,4 +48,9 @@ test('rotation sources accept playlist links and URIs, preserving artist input',
   assert.deepEqual(parseSpotifyRotationSource(id), { type: 'artist', id });
   assert.equal(parseSpotifyRotationSource(`https://example.com/playlist/${id}`), null);
   assert.equal(parseSpotifyRotationSource(`https://open.spotify.com/track/${id}`), null);
+});
+
+test('parseSpotifyTrackIds reads links copied from the Spotify app and drops duplicates', () => {
+  const text = 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=abc\nhttps://open.spotify.com/track/7ouMYWpwJ422jRcDASZB7P\nspotify:track:4uLU6hMCjMI75M1A2tKUQC\nhttps://open.spotify.com/artist/1UajYLxDGr4g3N9EIJJtvJ';
+  assert.deepEqual(parseSpotifyTrackIds(text), ['4uLU6hMCjMI75M1A2tKUQC', '7ouMYWpwJ422jRcDASZB7P']);
 });

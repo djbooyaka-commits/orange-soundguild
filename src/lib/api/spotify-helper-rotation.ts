@@ -60,3 +60,12 @@ export function parseSpotifyRotationSource(input: string): { type: 'artist' | 'p
     return match?.[2] ? { type: match[1] === 'playlist' ? 'playlist' : 'artist', id: match[2] } : null;
   } catch { return null; }
 }
+
+/** Pulls every Spotify track ID out of text copied from the Spotify app (Ctrl+A, Ctrl+C), deduped in order. */
+export function parseSpotifyTrackIds(text: string): string[] {
+  const ids = new Set<string>();
+  for (const m of text.matchAll(/(?:open\.spotify\.com\/(?:intl-[a-z]{2}\/)?track\/|spotify:track:)([A-Za-z0-9]{22})/g)) {
+    if (m[1]) ids.add(m[1]);
+  }
+  return [...ids];
+}

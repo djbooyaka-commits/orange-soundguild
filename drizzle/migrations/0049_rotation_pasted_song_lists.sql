@@ -1,0 +1,4 @@
+ALTER TABLE public.spotify_helper_rotation_artists DROP CONSTRAINT IF EXISTS spotify_helper_rotation_artists_source_type_check;
+ALTER TABLE public.spotify_helper_rotation_artists ADD CONSTRAINT spotify_helper_rotation_artists_source_type_check CHECK (source_type IN ('artist', 'playlist', 'pasted'));
+ALTER TABLE public.spotify_helper_artist_catalog_cache DROP CONSTRAINT IF EXISTS spotify_helper_artist_catalog_cache_source_type_check;
+ALTER TABLE public.spotify_helper_artist_catalog_cache ADD CONSTRAINT spotify_helper_artist_catalog_cache_source_type_check CHECK (source_type IN ('artist', 'playlist', 'pasted'));

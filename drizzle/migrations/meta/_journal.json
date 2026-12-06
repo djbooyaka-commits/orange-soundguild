@@ -344,6 +344,13 @@
       "when": 1796470042647,
       "tag": "0048_spotify_rotation_playlist_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796523969957,
+      "tag": "0049_rotation_pasted_song_lists",
+      "breakpoints": true
     }
   ]
 }

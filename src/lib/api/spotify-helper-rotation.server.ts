@@ -150,6 +150,34 @@ function parsePicks(value: Json): DailyPick[] {
     return { id: p['id'], playlistId: p['playlistId'], playlistSpotifyId: p['playlistSpotifyId'], trackId: p['trackId'], name: p['name'], confirmed: p['confirmed'] };
   });
 }
+async function pastedCatalog(db: Client, ownerId: string, sourceId: string): Promise<RotationTrack[]> {
+  const saved = await db.from('spotify_helper_artist_catalog_cache').select('tracks').eq('owner_id', ownerId).eq('artist_id', sourceId).maybeSingle();
+  if (saved.error) throw new Error('Could not read pasted song list');
+  return (Array.isArray(saved.data?.tracks) ? saved.data.tracks : []).flatMap((raw) => {
+    const t = record(raw);
+    return typeof t['id'] === 'string' && typeof t['name'] === 'string' ? [{ id: t['id'], name: t['name'] }] : [];
+  });
+}
+/** Songs already on each playlist, from the site's synced room tracks and earlier confirmed daily picks — no Spotify calls. */
+export async function savedPlaylistContents(db: Client, ownerId: string, spotifyIds: string[]): Promise<Map<string, Set<string>>> {
+  const present = new Map(spotifyIds.map((id) => [id, new Set<string>()]));
+  if (!spotifyIds.length) return present;
+  const lists = await db.from('beta_room_playlists').select('id, spotify_playlist_id').in('spotify_playlist_id', spotifyIds);
+  if (lists.error) throw new Error('Could not read saved playlist songs');
+  const byRow = new Map((lists.data ?? []).map((l) => [l.id, l.spotify_playlist_id]));
+  if (byRow.size) {
+    for (let from = 0; ; from += 1000) {
+      const rows = await db.from('beta_room_tracks').select('playlist_id, spotify_track_id').in('playlist_id', [...byRow.keys()]).order('id').range(from, from + 999);
+      if (rows.error) throw new Error('Could not read saved playlist songs');
+      for (const r of rows.data ?? []) { const sid = r.playlist_id ? byRow.get(r.playlist_id) : undefined; if (sid) present.get(sid)?.add(r.spotify_track_id); }
+      if ((rows.data ?? []).length < 1000) break;
+    }
+  }
+  const history = await db.from('spotify_helper_daily_rotations').select('picks').eq('owner_id', ownerId).limit(1000);
+  if (history.error) throw new Error('Could not read daily pick history');
+  for (const row of history.data ?? []) for (const p of parsePicks(row.picks)) if (p.confirmed) present.get(p.playlistSpotifyId)?.add(p.trackId);
+  return present;
+}
 export async function loadDailyArtistPicks(db: Client, ownerId: string, playlists: RotationPlaylist[], reserved: Map<string, Set<string>>): Promise<DailyPick[]> {
   const artists = await db.from('spotify_helper_rotation_artists').select('artist_id, artist_name, source_type').eq('owner_id', ownerId).order('added_at').limit(25);
   if (artists.error) throw new Error('Could not read artists in rotation');
@@ -159,13 +187,18 @@ export async function loadDailyArtistPicks(db: Client, ownerId: string, playlist
   if (saved.error) throw new Error('Could not read daily artist shuffle');
   let picks = saved.data ? parsePicks(saved.data.picks) : null;
   if (picks && !picks.some((p) => !p.confirmed)) return [];
-  const token = await getBetaAccessToken(ownerId, db);
-  if (!token) throw new Error('Daily artist shuffle: connect Spotify on your profile first.');
+  // Pasted song lists need no Spotify reads at all: songs and playlist contents come from saved data.
+  const apiNeeded = artists.data.some((a) => a.source_type !== 'pasted');
+  const token = apiNeeded ? await getBetaAccessToken(ownerId, db) : null;
+  if (apiNeeded && !token) throw new Error('Daily artist shuffle: connect Spotify on your profile first.');
   const catalog: RotationTrack[] = [];
   if (!picks) {
     const start = Date.now();
     for (const a of artists.data) {
-      const tracks = a.source_type === 'playlist'
+      const tracks = a.source_type === 'pasted'
+        ? await pastedCatalog(db, ownerId, a.artist_id)
+        : !token ? []
+        : a.source_type === 'playlist'
         ? await cachedPlaylistCatalog(db, ownerId, a.artist_id, token)
         : await cachedArtistCatalog(db, ownerId, a.artist_id, token, start);
       for (const t of tracks) catalog.push({ id: t.id, name: a.source_type !== 'playlist' && a.artist_name ? `${t.name} — ${a.artist_name}` : t.name });
@@ -175,8 +208,12 @@ export async function loadDailyArtistPicks(db: Client, ownerId: string, playlist
   const pendingPicks = picks;
   const needed = pendingPicks ? playlists.filter((p) => pendingPicks.some((t) => !t.confirmed && t.playlistSpotifyId === p.spotify_playlist_id)) : playlists;
   const unique = [...new Set(needed.map((p) => p.spotify_playlist_id))];
-  for (let i = 0; i < unique.length; i += 4) {
-    await Promise.all(unique.slice(i, i + 4).map(async (id) => { present.set(id, await fetchPlaylistIds(id, token)); }));
+  if (token) {
+    for (let i = 0; i < unique.length; i += 4) {
+      await Promise.all(unique.slice(i, i + 4).map(async (id) => { present.set(id, await fetchPlaylistIds(id, token)); }));
+    }
+  } else {
+    for (const [id, set] of await savedPlaylistContents(db, ownerId, unique)) present.set(id, set);
   }
   if (!picks) {
     const candidates = allocateDailyTracks(playlists, catalog, present, reserved);

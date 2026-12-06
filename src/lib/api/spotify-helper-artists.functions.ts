@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { parseSpotifyRotationSource } from "./spotify-helper-rotation";
+import { parseSpotifyRotationSource, parseSpotifyTrackIds } from "./spotify-helper-rotation";
 
 const MAX_ARTISTS = 25;
 
@@ -58,6 +58,40 @@ export const removeRotationArtist = createServerFn({ method: "POST" })
       .delete().eq("owner_id", context.userId).eq("artist_id", data.artistId);
     if (res.error) throw new Error("Could not remove artist");
     return { ok: true };
+  });
+
+/** Saves songs pasted from the Spotify app as a source — no Spotify API calls. */
+export const addPastedSongList = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ name: z.string().trim().min(1).max(80), text: z.string().max(400_000) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const ids = parseSpotifyTrackIds(data.text);
+    if (!ids.length) throw new Error("No Spotify song links found. In Spotify, select the songs (Ctrl+A), copy (Ctrl+C) and paste here.");
+    if (ids.length > 5000) throw new Error("Up to 5000 songs per list");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const existing = await supabaseAdmin.from("spotify_helper_rotation_artists").select("artist_id").eq("owner_id", context.userId).eq("source_type", "pasted").eq("artist_name", data.name).maybeSingle();
+    if (existing.error) throw new Error("Could not check saved lists");
+    if (!existing.data) {
+      const count = await supabaseAdmin.from("spotify_helper_rotation_artists").select("artist_id", { count: "exact", head: true }).eq("owner_id", context.userId);
+      if (count.error) throw new Error("Could not check saved sources");
+      if ((count.count ?? 0) >= MAX_ARTISTS) throw new Error(`Up to ${MAX_ARTISTS} song sources`);
+    }
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const sourceId = existing.data?.artist_id ?? Array.from(crypto.getRandomValues(new Uint8Array(22)), (b) => alphabet[b % alphabet.length]).join("");
+    // Song names come from songs the site already knows; otherwise a generic label.
+    const names = new Map<string, string>();
+    for (let i = 0; i < ids.length; i += 500) {
+      const known = await supabaseAdmin.from("beta_room_tracks").select("spotify_track_id, track_name, artist_name").in("spotify_track_id", ids.slice(i, i + 500));
+      for (const k of known.data ?? []) if (k.track_name) names.set(k.spotify_track_id, k.artist_name ? `${k.track_name} — ${k.artist_name}` : k.track_name);
+    }
+    const tracks = ids.map((id, n) => ({ id, name: names.get(id) ?? `${data.name} song ${n + 1}` }));
+    const src = await supabaseAdmin.from("spotify_helper_rotation_artists")
+      .upsert({ owner_id: context.userId, artist_id: sourceId, artist_name: data.name, source_type: "pasted" }, { onConflict: "owner_id,artist_id" });
+    if (src.error) throw new Error("Could not save list");
+    const cache = await supabaseAdmin.from("spotify_helper_artist_catalog_cache")
+      .upsert({ owner_id: context.userId, artist_id: sourceId, source_type: "pasted", album_ids: [], tracks, next_album: 0, complete: true, refreshed_at: new Date().toISOString(), retry_at: null }, { onConflict: "owner_id,artist_id" });
+    if (cache.error) throw new Error("Could not save list songs");
+    return { name: data.name, count: ids.length, replaced: !!existing.data };
   });
 
 /** Today's daily artist picks, same as the Windows Helper will load. */

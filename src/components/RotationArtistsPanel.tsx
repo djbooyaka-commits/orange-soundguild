@@ -4,10 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Music, Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import {
-  addRotationArtist, getTodayRotationPicks, listRotationArtists, removeRotationArtist,
+  addPastedSongList, addRotationArtist, getTodayRotationPicks, listRotationArtists, removeRotationArtist,
 } from "@/lib/api/spotify-helper-artists.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 export function RotationArtistsPanel() {
   const qc = useQueryClient();
@@ -17,6 +18,14 @@ export function RotationArtistsPanel() {
   const today = useServerFn(getTodayRotationPicks);
   const [link, setLink] = useState("");
   const [showPicks, setShowPicks] = useState(false);
+  const paste = useServerFn(addPastedSongList);
+  const [listName, setListName] = useState("");
+  const [pasted, setPasted] = useState("");
+  const pasteM = useMutation({
+    mutationFn: () => paste({ data: { name: listName, text: pasted } }),
+    onSuccess: (r) => { setPasted(""); setListName(""); toast.success(`${r.replaced ? "Updated" : "Saved"} "${r.name}" with ${r.count} songs`); refresh(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save list"),
+  });
 
   const artists = useQuery({ queryKey: ["rotation-artists"], queryFn: () => list() });
   const picks = useQuery({ queryKey: ["rotation-picks"], queryFn: () => today(), enabled: showPicks, staleTime: 60_000 });
@@ -43,15 +52,27 @@ export function RotationArtistsPanel() {
         <Input value={link} onChange={(e) => setLink(e.target.value)} aria-label="Spotify song source" placeholder="Spotify artist or playlist link" />
         <Button type="submit" size="sm" disabled={addM.isPending || !link.trim()} className="shrink-0"><Plus /> Add</Button>
       </form>
+      <form className="mt-3 space-y-2 rounded-md border border-border bg-muted/30 p-3"
+        onSubmit={(e) => { e.preventDefault(); if (listName.trim() && pasted.trim()) pasteM.mutate(); }}>
+        <p className="text-sm font-medium">Paste songs (fastest, no Spotify busy errors)</p>
+        <p className="text-xs text-muted-foreground">In the Spotify app open an artist's playlist, click a song, press Ctrl+A then Ctrl+C, and paste here. Use the same name again to replace a list.</p>
+        <Input value={listName} onChange={(e) => setListName(e.target.value)} aria-label="List name" placeholder="List name, e.g. OM BooyakaMix" maxLength={80} />
+        <Textarea value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="Pasted Spotify songs" placeholder="https://open.spotify.com/track/…" rows={4} />
+        <Button type="submit" size="sm" disabled={pasteM.isPending || !listName.trim() || !pasted.trim()}><Plus /> Save pasted songs</Button>
+      </form>
       <ul className="mt-3 space-y-1">
         {artists.isLoading && <li className="text-sm text-muted-foreground">Loading…</li>}
         {artists.data?.length === 0 && <li className="text-sm text-muted-foreground">No song sources yet.</li>}
         {artists.data?.map((a) => (
           <li key={a.artist_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-background px-3 py-1.5">
+            {a.source_type === "pasted" ? (
+              <span className="truncate text-sm">{a.artist_name}<span className="ml-2 text-xs text-muted-foreground">Pasted songs</span></span>
+            ) : (
             <a href={`https://open.spotify.com/${a.source_type}/${a.artist_id}`} target="_blank" rel="noreferrer" className="truncate text-sm hover:underline">
               {a.artist_name || a.artist_id}
               <span className="ml-2 text-xs text-muted-foreground">{a.source_type === "playlist" ? "Playlist" : "Artist"}</span>
             </a>
+            )}
             <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={`Remove ${a.artist_name || a.artist_id}`}
               disabled={removeM.isPending} onClick={() => removeM.mutate(a.artist_id)}>
               <X className="h-4 w-4" />
