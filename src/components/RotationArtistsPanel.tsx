@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Music, Plus, RefreshCw, X } from "lucide-react";
+import { ListChecks, Music, Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import {
-  addPastedSongList, addRotationArtist, getTodayRotationPicks, listRotationArtists, removeRotationArtist,
+  addPastedSongList, addRotationArtist, getTodayRotationPicks, listRotationArtists,
+  listRotationPlaylists, removeRotationArtist, updateRotationArtistExclusions,
 } from "@/lib/api/spotify-helper-artists.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,24 +14,31 @@ import { Textarea } from "@/components/ui/textarea";
 export function RotationArtistsPanel() {
   const qc = useQueryClient();
   const list = useServerFn(listRotationArtists);
+  const playlistList = useServerFn(listRotationPlaylists);
   const add = useServerFn(addRotationArtist);
   const remove = useServerFn(removeRotationArtist);
+  const updateExclusions = useServerFn(updateRotationArtistExclusions);
   const today = useServerFn(getTodayRotationPicks);
   const [link, setLink] = useState("");
   const [showPicks, setShowPicks] = useState(false);
+  const [openSource, setOpenSource] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string[]>>({});
   const paste = useServerFn(addPastedSongList);
   const [listName, setListName] = useState("");
   const [pasted, setPasted] = useState("");
+
+  const artists = useQuery({ queryKey: ["rotation-artists"], queryFn: () => list() });
+  const playlists = useQuery({ queryKey: ["rotation-playlists"], queryFn: () => playlistList() });
+  const picks = useQuery({ queryKey: ["rotation-picks"], queryFn: () => today(), enabled: showPicks, staleTime: 60_000 });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["rotation-artists"] });
+    void qc.invalidateQueries({ queryKey: ["rotation-picks"] });
+  };
   const pasteM = useMutation({
     mutationFn: () => paste({ data: { name: listName, text: pasted } }),
     onSuccess: (r) => { setPasted(""); setListName(""); toast.success(`${r.replaced ? "Updated" : "Saved"} "${r.name}" with ${r.count} songs`); refresh(); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save list"),
   });
-
-  const artists = useQuery({ queryKey: ["rotation-artists"], queryFn: () => list() });
-  const picks = useQuery({ queryKey: ["rotation-picks"], queryFn: () => today(), enabled: showPicks, staleTime: 60_000 });
-  const refresh = () => { void qc.invalidateQueries({ queryKey: ["rotation-artists"] }); void qc.invalidateQueries({ queryKey: ["rotation-picks"] }); };
-
   const addM = useMutation({
     mutationFn: (l: string) => add({ data: { link: l } }),
     onSuccess: (a) => { setLink(""); toast.success(`Added ${a.artist_name || "source"}`); refresh(); },
@@ -38,13 +46,28 @@ export function RotationArtistsPanel() {
   });
   const removeM = useMutation({
     mutationFn: (artistId: string) => remove({ data: { artistId } }),
-    onSuccess: refresh,
+    onSuccess: () => { setOpenSource(null); refresh(); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not remove source"),
   });
+  const exclusionsM = useMutation({
+    mutationFn: (input: { artistId: string; excludedPlaylistIds: string[] }) => updateExclusions({ data: input }),
+    onSuccess: (result) => {
+      setDrafts((current) => ({ ...current, [result.artistId]: result.excludedPlaylistIds }));
+      toast.success("Playlist choices saved; today's unconfirmed picks for this source were refreshed");
+      refresh();
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save playlist choices"),
+  });
+
+  const toggleSource = (artistId: string, excluded: string[]) => {
+    setOpenSource((current) => current === artistId ? null : artistId);
+    setDrafts((current) => ({ ...current, [artistId]: current[artistId] ?? excluded }));
+  };
 
   return (
     <div className="mt-4 border-t border-border pt-4">
       <h3 className="font-semibold">Song sources in rotation</h3>
+      <p className="mt-1 text-xs text-muted-foreground">Each source adds one different song per day to each enabled playlist. Four sources means four songs per playlist.</p>
       <form
         className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2"
         onSubmit={(e) => { e.preventDefault(); if (link.trim()) addM.mutate(link); }}
@@ -60,25 +83,71 @@ export function RotationArtistsPanel() {
         <Textarea value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="Pasted Spotify songs" placeholder="https://open.spotify.com/track/…" rows={4} />
         <Button type="submit" size="sm" disabled={pasteM.isPending || !listName.trim() || !pasted.trim()}><Plus /> Save pasted songs</Button>
       </form>
-      <ul className="mt-3 space-y-1">
+      <ul className="mt-3 space-y-2">
         {artists.isLoading && <li className="text-sm text-muted-foreground">Loading…</li>}
         {artists.data?.length === 0 && <li className="text-sm text-muted-foreground">No song sources yet.</li>}
-        {artists.data?.map((a) => (
-          <li key={a.artist_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-background px-3 py-1.5">
-            {a.source_type === "pasted" ? (
-              <span className="truncate text-sm">{a.artist_name}<span className="ml-2 text-xs text-muted-foreground">Pasted songs</span></span>
-            ) : (
-            <a href={`https://open.spotify.com/${a.source_type}/${a.artist_id}`} target="_blank" rel="noreferrer" className="truncate text-sm hover:underline">
-              {a.artist_name || a.artist_id}
-              <span className="ml-2 text-xs text-muted-foreground">{a.source_type === "playlist" ? "Playlist" : "Artist"}</span>
-            </a>
-            )}
-            <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={`Remove ${a.artist_name || a.artist_id}`}
-              disabled={removeM.isPending} onClick={() => removeM.mutate(a.artist_id)}>
-              <X className="h-4 w-4" />
-            </Button>
-          </li>
-        ))}
+        {artists.data?.map((a) => {
+          const excluded = drafts[a.artist_id] ?? a.excluded_playlist_ids;
+          const enabledCount = playlists.data?.filter((p) => !excluded.includes(p.id)).length;
+          const open = openSource === a.artist_id;
+          return (
+            <li key={a.artist_id} className="rounded-md border border-border bg-background px-3 py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {a.source_type === "pasted" ? (
+                  <span className="min-w-0 flex-1 truncate text-sm">{a.artist_name}<span className="ml-2 text-xs text-muted-foreground">Pasted songs</span></span>
+                ) : (
+                  <a href={`https://open.spotify.com/${a.source_type}/${a.artist_id}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-sm hover:underline">
+                    {a.artist_name || a.artist_id}
+                    <span className="ml-2 text-xs text-muted-foreground">{a.source_type === "playlist" ? "Playlist" : "Artist"}</span>
+                  </a>
+                )}
+                <Button size="sm" variant="outline" className="h-7 px-2 text-xs" aria-expanded={open}
+                  onClick={() => toggleSource(a.artist_id, a.excluded_playlist_ids)}>
+                  <ListChecks /> Playlists{enabledCount === undefined || !playlists.data ? "" : ` (${enabledCount}/${playlists.data.length})`}
+                </Button>
+                <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={`Remove ${a.artist_name || a.artist_id}`}
+                  disabled={removeM.isPending} onClick={() => removeM.mutate(a.artist_id)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              {open && (
+                <div className="mt-3 border-t border-border pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-muted-foreground">Checked playlists receive one daily song from {a.artist_name || "this source"}.</p>
+                    <div className="flex gap-1">
+                      <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs"
+                        onClick={() => setDrafts((current) => ({ ...current, [a.artist_id]: [] }))}>All</Button>
+                      <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs"
+                        onClick={() => setDrafts((current) => ({ ...current, [a.artist_id]: playlists.data?.map((p) => p.id) ?? [] }))}>None</Button>
+                    </div>
+                  </div>
+                  {playlists.isLoading && <p className="mt-2 text-sm text-muted-foreground">Loading playlists…</p>}
+                  {playlists.error && <p className="mt-2 text-sm text-destructive">Could not load your playlists.</p>}
+                  <div className="mt-2 grid max-h-64 gap-1 overflow-y-auto pr-1 sm:grid-cols-2">
+                    {playlists.data?.map((playlist) => {
+                      const checked = !excluded.includes(playlist.id);
+                      return (
+                        <label key={playlist.id} className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-muted/60">
+                          <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={checked}
+                            onChange={() => setDrafts((current) => {
+                              const currentExcluded = current[a.artist_id] ?? a.excluded_playlist_ids;
+                              const next = checked ? [...currentExcluded, playlist.id] : currentExcluded.filter((id) => id !== playlist.id);
+                              return { ...current, [a.artist_id]: next };
+                            })} />
+                          <span className="min-w-0 break-words">{playlist.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <Button type="button" size="sm" className="mt-3" disabled={exclusionsM.isPending || !playlists.data}
+                    onClick={() => exclusionsM.mutate({ artistId: a.artist_id, excludedPlaylistIds: excluded })}>
+                    {exclusionsM.isPending ? "Saving…" : "Save playlist choices"}
+                  </Button>
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={() => (showPicks ? void picks.refetch() : setShowPicks(true))} disabled={picks.isFetching}>

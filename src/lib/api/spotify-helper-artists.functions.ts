@@ -1,7 +1,21 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { parseSpotifyRotationSource, parseSpotifyTrackIds } from "./spotify-helper-rotation";
+import { parseSpotifyRotationSource, parseSpotifyTrackIds, rotationDay } from "./spotify-helper-rotation";
+
+const spotifyPlaylistId = z.string().regex(/^[A-Za-z0-9]{22}$/);
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+async function resetSourcePicks(ownerId: string, sourceId?: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const result = await supabaseAdmin.rpc("reset_spotify_helper_rotation", {
+    _owner_id: ownerId, _day: rotationDay(), ...(sourceId ? { _source_id: sourceId } : {}),
+  });
+  if (result.error) throw new Error("Could not refresh today's unconfirmed picks");
+}
 
 const MAX_ARTISTS = 25;
 
@@ -10,9 +24,11 @@ export const listRotationArtists = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const res = await supabaseAdmin.from("spotify_helper_rotation_artists")
-      .select("artist_id, artist_name, source_type").eq("owner_id", context.userId).order("added_at").limit(MAX_ARTISTS);
+      .select("artist_id, artist_name, source_type, excluded_playlist_ids").eq("owner_id", context.userId).order("added_at").limit(MAX_ARTISTS);
     if (res.error) throw new Error("Could not load artists");
-    return res.data ?? [];
+    return (res.data ?? []).map((artist) => ({
+      ...artist, excluded_playlist_ids: stringArray(artist.excluded_playlist_ids),
+    }));
   });
 
 export const addRotationArtist = createServerFn({ method: "POST" })
@@ -46,6 +62,7 @@ export const addRotationArtist = createServerFn({ method: "POST" })
     const ins = await supabaseAdmin.from("spotify_helper_rotation_artists")
       .upsert({ owner_id: context.userId, artist_id: artistId, artist_name: name, source_type: source.type }, { onConflict: "owner_id,artist_id" });
     if (ins.error) throw new Error("Could not save artist");
+    await resetSourcePicks(context.userId, artistId);
     return { artist_id: artistId, artist_name: name, source_type: source.type };
   });
 
@@ -57,7 +74,45 @@ export const removeRotationArtist = createServerFn({ method: "POST" })
     const res = await supabaseAdmin.from("spotify_helper_rotation_artists")
       .delete().eq("owner_id", context.userId).eq("artist_id", data.artistId);
     if (res.error) throw new Error("Could not remove artist");
+    await resetSourcePicks(context.userId, data.artistId);
     return { ok: true };
+  });
+
+/** Managed Spotify playlists used by the per-source inclusion checklist. */
+export const listRotationPlaylists = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { loadDesktopQueue } = await import("./curator-desktop-queue.server");
+    const queue = await loadDesktopQueue(supabaseAdmin, context.userId, false);
+    return queue.playlists.map((playlist) => ({
+      id: playlist.spotify_playlist_id,
+      name: playlist.name,
+    }));
+  });
+
+export const updateRotationArtistExclusions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    artistId: z.string().regex(/^[A-Za-z0-9]{22}$/),
+    excludedPlaylistIds: z.array(spotifyPlaylistId).max(200),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const source = await supabaseAdmin.from("spotify_helper_rotation_artists")
+      .select("artist_id").eq("owner_id", context.userId).eq("artist_id", data.artistId).maybeSingle();
+    if (source.error || !source.data) throw new Error("Song source not found");
+    const { loadDesktopQueue } = await import("./curator-desktop-queue.server");
+    const queue = await loadDesktopQueue(supabaseAdmin, context.userId, false);
+    const owned = new Set(queue.playlists.map((playlist) => playlist.spotify_playlist_id));
+    const excludedPlaylistIds = [...new Set(data.excludedPlaylistIds)];
+    if (excludedPlaylistIds.some((id) => !owned.has(id))) throw new Error("A selected playlist is not managed by your account");
+    const updated = await supabaseAdmin.from("spotify_helper_rotation_artists")
+      .update({ excluded_playlist_ids: excludedPlaylistIds })
+      .eq("owner_id", context.userId).eq("artist_id", data.artistId);
+    if (updated.error) throw new Error("Could not save playlist choices");
+    await resetSourcePicks(context.userId, data.artistId);
+    return { artistId: data.artistId, excludedPlaylistIds };
   });
 
 /** Saves songs pasted from the Spotify app as a source — no Spotify API calls. */
@@ -91,6 +146,7 @@ export const addPastedSongList = createServerFn({ method: "POST" })
     const cache = await supabaseAdmin.from("spotify_helper_artist_catalog_cache")
       .upsert({ owner_id: context.userId, artist_id: sourceId, source_type: "pasted", album_ids: [], tracks, next_album: 0, complete: true, refreshed_at: new Date().toISOString(), retry_at: null }, { onConflict: "owner_id,artist_id" });
     if (cache.error) throw new Error("Could not save list songs");
+    await resetSourcePicks(context.userId, sourceId);
     return { name: data.name, count: ids.length, replaced: !!existing.data };
   });
 

@@ -351,6 +351,20 @@
       "when": 1796523969957,
       "tag": "0049_rotation_pasted_song_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796608107602,
+      "tag": "0050_per_source_rotation_playlist_exclusions",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796608147088,
+      "tag": "0051_refill_rotation_source_playlist_pairs",
+      "breakpoints": true
     }
   ]
 }

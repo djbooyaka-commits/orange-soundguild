@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/integrations/supabase/types';
 import { getBetaAccessToken } from './beta-spotify.server';
-import { allocateDailyTracks, rotationDay, type DailyPick, type RotationPlaylist, type RotationTrack } from './spotify-helper-rotation';
+import { allocateDailyTracksForSources, rotationDay, type DailyPick, type RotationPlaylist, type RotationSource, type RotationTrack } from './spotify-helper-rotation';
 
 type Client = SupabaseClient<Database>;
 type Page = { items?: unknown[]; next?: string | null };
@@ -147,7 +147,12 @@ function parsePicks(value: Json): DailyPick[] {
   return value.map((raw) => {
     const p = record(raw);
     if (typeof p['id'] !== 'string' || typeof p['playlistId'] !== 'string' || typeof p['playlistSpotifyId'] !== 'string' || typeof p['trackId'] !== 'string' || typeof p['name'] !== 'string' || typeof p['confirmed'] !== 'boolean') throw new Error('Invalid daily artist pick');
-    return { id: p['id'], playlistId: p['playlistId'], playlistSpotifyId: p['playlistSpotifyId'], trackId: p['trackId'], name: p['name'], confirmed: p['confirmed'] };
+    return {
+      id: p['id'], playlistId: p['playlistId'], playlistSpotifyId: p['playlistSpotifyId'],
+      trackId: p['trackId'], name: p['name'], confirmed: p['confirmed'],
+      sourceId: typeof p['sourceId'] === 'string' ? p['sourceId'] : '',
+      sourceName: typeof p['sourceName'] === 'string' ? p['sourceName'] : '',
+    };
   });
 }
 async function pastedCatalog(db: Client, ownerId: string, sourceId: string): Promise<RotationTrack[]> {
@@ -179,35 +184,64 @@ export async function savedPlaylistContents(db: Client, ownerId: string, spotify
   return present;
 }
 export async function loadDailyArtistPicks(db: Client, ownerId: string, playlists: RotationPlaylist[], reserved: Map<string, Set<string>>): Promise<DailyPick[]> {
-  const artists = await db.from('spotify_helper_rotation_artists').select('artist_id, artist_name, source_type').eq('owner_id', ownerId).order('added_at').limit(25);
+  const artists = await db.from('spotify_helper_rotation_artists').select('artist_id, artist_name, source_type, excluded_playlist_ids').eq('owner_id', ownerId).order('added_at').limit(25);
   if (artists.error) throw new Error('Could not read artists in rotation');
   if (!artists.data?.length || !playlists.length) return [];
+  const sources = artists.data.map((a) => ({
+    ...a,
+    excluded: Array.isArray(a.excluded_playlist_ids)
+      ? a.excluded_playlist_ids.filter((id): id is string => typeof id === 'string')
+      : [],
+  }));
+  const sourceIds = new Set(sources.map((a) => a.artist_id));
+  const uniquePlaylists = [...new Map(playlists.map((p) => [p.spotify_playlist_id, p])).values()];
   const day = rotationDay();
   const saved = await db.from('spotify_helper_daily_rotations').select('picks').eq('owner_id', ownerId).eq('rotation_day', day).maybeSingle();
   if (saved.error) throw new Error('Could not read daily artist shuffle');
-  let picks = saved.data ? parsePicks(saved.data.picks) : null;
-  if (picks && !picks.some((p) => !p.confirmed)) return [];
-  // Pasted song lists need no Spotify reads at all: songs and playlist contents come from saved data.
-  const apiNeeded = artists.data.some((a) => a.source_type !== 'pasted');
+  let picks = saved.data ? parsePicks(saved.data.picks) : [];
+  // Upgrade the former combined-pool picks without discarding confirmed additions.
+  if (picks.some((p) => !p.confirmed && !p.sourceId)) {
+    const reset = await db.rpc('reset_spotify_helper_rotation', { _owner_id: ownerId, _day: day });
+    if (reset.error) throw new Error('Could not update old daily artist picks');
+    picks = parsePicks(reset.data);
+  }
+  const enabledPlaylists = (sourceId: string) => {
+    const source = sources.find((a) => a.artist_id === sourceId);
+    if (!source) return [];
+    return uniquePlaylists.filter((p) => !source.excluded.includes(p.spotify_playlist_id));
+  };
+  const sourcesToLoad = sources.flatMap((source) => {
+    const eligible = enabledPlaylists(source.artist_id).filter((p) =>
+      !picks.some((pick) => pick.sourceId === source.artist_id && pick.playlistSpotifyId === p.spotify_playlist_id));
+    return eligible.length ? [{ source, eligible }] : [];
+  });
+  const activePicks = picks.filter((p) => sourceIds.has(p.sourceId));
+  if (!sourcesToLoad.length && !activePicks.some((p) => !p.confirmed)) return [];
+
+  // Only sources with a missing source/playlist pair need a catalog read.
+  const apiNeeded = sourcesToLoad.some(({ source }) => source.source_type !== 'pasted')
+    || activePicks.some((pick) => !pick.confirmed && sources.find((source) => source.artist_id === pick.sourceId)?.source_type !== 'pasted');
   const token = apiNeeded ? await getBetaAccessToken(ownerId, db) : null;
   if (apiNeeded && !token) throw new Error('Daily artist shuffle: connect Spotify on your profile first.');
-  const catalog: RotationTrack[] = [];
-  if (!picks) {
-    const start = Date.now();
-    for (const a of artists.data) {
-      const tracks = a.source_type === 'pasted'
-        ? await pastedCatalog(db, ownerId, a.artist_id)
-        : !token ? []
-        : a.source_type === 'playlist'
-        ? await cachedPlaylistCatalog(db, ownerId, a.artist_id, token)
-        : await cachedArtistCatalog(db, ownerId, a.artist_id, token, start);
-      for (const t of tracks) catalog.push({ id: t.id, name: a.source_type !== 'playlist' && a.artist_name ? `${t.name} — ${a.artist_name}` : t.name });
-    }
+  const start = Date.now();
+  const rotationSources: RotationSource[] = [];
+  for (const { source, eligible } of sourcesToLoad) {
+    const catalog = source.source_type === 'pasted'
+      ? await pastedCatalog(db, ownerId, source.artist_id)
+      : !token ? []
+      : source.source_type === 'playlist'
+      ? await cachedPlaylistCatalog(db, ownerId, source.artist_id, token)
+      : await cachedArtistCatalog(db, ownerId, source.artist_id, token, start);
+    rotationSources.push({
+      id: source.artist_id, name: source.artist_name, catalog,
+      playlistIds: eligible.map((p) => p.spotify_playlist_id),
+    });
   }
+
   const present = new Map<string, Set<string>>();
-  const pendingPicks = picks;
-  const needed = pendingPicks ? playlists.filter((p) => pendingPicks.some((t) => !t.confirmed && t.playlistSpotifyId === p.spotify_playlist_id)) : playlists;
-  const unique = [...new Set(needed.map((p) => p.spotify_playlist_id))];
+  const neededIds = new Set(activePicks.filter((p) => !p.confirmed).map((p) => p.playlistSpotifyId));
+  for (const source of rotationSources) for (const id of source.playlistIds ?? []) neededIds.add(id);
+  const unique = [...neededIds];
   if (token) {
     for (let i = 0; i < unique.length; i += 4) {
       await Promise.all(unique.slice(i, i + 4).map(async (id) => { present.set(id, await fetchPlaylistIds(id, token)); }));
@@ -215,13 +249,23 @@ export async function loadDailyArtistPicks(db: Client, ownerId: string, playlist
   } else {
     for (const [id, set] of await savedPlaylistContents(db, ownerId, unique)) present.set(id, set);
   }
-  if (!picks) {
-    const candidates = allocateDailyTracks(playlists, catalog, present, reserved);
+  if (sourcesToLoad.length) {
+    const allocationReserved = new Map([...reserved].map(([id, ids]) => [id, new Set(ids)]));
+    for (const pick of activePicks) {
+      const ids = allocationReserved.get(pick.playlistSpotifyId) ?? new Set<string>();
+      ids.add(pick.trackId);
+      allocationReserved.set(pick.playlistSpotifyId, ids);
+    }
+    const candidates = allocateDailyTracksForSources(uniquePlaylists, rotationSources, present, allocationReserved);
     const result = await db.rpc('save_spotify_helper_rotation', { _owner_id: ownerId, _day: day, _picks: candidates as unknown as Json });
     if (result.error) throw new Error('Could not save daily artist shuffle; reload and retry');
     picks = parsePicks(result.data);
   }
-  return picks.filter((p) => !p.confirmed && playlists.some((list) => list.id === p.playlistId && list.spotify_playlist_id === p.playlistSpotifyId) && !present.get(p.playlistSpotifyId)?.has(p.trackId) && !reserved.get(p.playlistSpotifyId)?.has(p.trackId));
+  return picks.filter((p) =>
+    !p.confirmed && sourceIds.has(p.sourceId)
+    && enabledPlaylists(p.sourceId).some((list) => list.id === p.playlistId && list.spotify_playlist_id === p.playlistSpotifyId)
+    && !present.get(p.playlistSpotifyId)?.has(p.trackId)
+    && !reserved.get(p.playlistSpotifyId)?.has(p.trackId));
 }
 
 export async function confirmDailyArtistPicks(db: Client, ownerId: string, ids: string[], playlists: RotationPlaylist[]): Promise<number> {

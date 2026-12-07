@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allocateDailyTracks, parseSpotifyArtistId, parseSpotifyRotationSource, parseSpotifyTrackIds, rotationDay } from './spotify-helper-rotation';
+import { allocateDailyTracks, allocateDailyTracksForSources, parseSpotifyArtistId, parseSpotifyRotationSource, parseSpotifyTrackIds, rotationDay } from './spotify-helper-rotation';
 const lists = ['curator', 'beta:room'].map((id) => ({ id, name: id, spotify_playlist_id: id }));
 const songs = ['a', 'b', 'c'].map((id) => ({ id, name: id }));
 test('one different missing artist track per managed playlist', () => {
@@ -30,6 +30,40 @@ test('exhausted playlists get no duplicate or replacement for existing queued su
 });
 test('same Spotify playlist registered in two places gets only one daily track', () => {
   assert.equal(allocateDailyTracks(lists.map((p) => ({ ...p, spotify_playlist_id: 'shared' })), songs, new Map()).length, 1);
+});
+test('four sources each add one track to every enabled playlist', () => {
+  const sources = ['Artist A', 'Artist B', 'Artist C', 'Artist D'].map((name, index) => ({
+    id: `source-${index}`, name,
+    catalog: [0, 1, 2].map((n) => ({ id: `${index}-${n}`, name: `${name} song ${n}` })),
+  }));
+  const picks = allocateDailyTracksForSources(lists, sources, new Map(), new Map(), () => 0.5);
+  assert.equal(picks.length, 8);
+  for (const list of lists) {
+    const forPlaylist = picks.filter((p) => p.playlistId === list.id);
+    assert.equal(forPlaylist.length, 4);
+    assert.equal(new Set(forPlaylist.map((p) => p.sourceId)).size, 4);
+    assert.equal(new Set(forPlaylist.map((p) => p.trackId)).size, 4);
+  }
+});
+test('a source exclusion skips only that source and playlist pair', () => {
+  const sources = ['Artist A', 'Artist B'].map((name, index) => ({
+    id: `source-${index}`, name,
+    catalog: [0, 1].map((n) => ({ id: `track-${index}-${n}`, name: `${name} ${n}` })),
+    playlistIds: index === 0 ? ['curator'] : ['curator', 'beta:room'],
+  }));
+  const picks = allocateDailyTracksForSources(lists, sources, new Map(), new Map(), () => 0);
+  assert.equal(picks.length, 3);
+  assert.equal(picks.filter((p) => p.sourceId === 'source-0').length, 1);
+  assert.equal(picks.find((p) => p.sourceId === 'source-0')?.playlistSpotifyId, 'curator');
+  assert.equal(picks.filter((p) => p.sourceId === 'source-1').length, 2);
+});
+test('one source cannot repeat a track already queued from another source on that playlist', () => {
+  const sources = ['Artist A', 'Artist B'].map((name, index) => ({
+    id: `source-${index}`, name, catalog: [{ id: 'shared-track', name: 'Shared song' }],
+  }));
+  const picks = allocateDailyTracksForSources(lists.slice(0, 1), sources, new Map(), new Map(), () => 0);
+  assert.equal(picks.length, 1);
+  assert.equal(picks[0]?.sourceId, 'source-0');
 });
 test('daily picks reset at midnight UTC+8', () => {
   assert.equal(rotationDay(new Date('2026-12-05T15:59:59Z')), '2026-12-05');

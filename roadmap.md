@@ -50,6 +50,7 @@
 
 - [x] Games pages: hide the bottom audio player and add safe bottom spacing on 4-Way Chess.
 - [x] Spotify Helper: artist/playlist song sources, complete playlist-source reads cached for 24 hours, 16 passing tests, and signed-in source display/removal verified; live Spotify scan and Windows paste still require a connected account/device.
+- [x] Spotify Helper: one daily track per artist/source per enabled playlist and per-artist playlist exclusion checklists; 20 rule/queue tests passed, and a four-source/two-playlist live flow verified 8 picks → 7 after one exclusion → 8 after restore, with no narrow-screen overflow. Windows pasting still needs hardware verification.
 
 - [x] Dark mode: light/dark switch in the top bar with no white flash on load; profile avatar and Upload/Upgrade buttons no longer vanish on wide screens (top bar checked signed-in from 1280 to 2560 px).
 - [x] Streaming royalties: use actual subscription payment dates, preserve one payout per artist/month, and credit $27.94 in missed July-November payouts to four eligible artists.

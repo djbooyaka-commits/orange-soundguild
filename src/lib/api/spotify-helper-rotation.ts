@@ -3,6 +3,12 @@ export type RotationPlaylist = { id: string; spotify_playlist_id: string; name: 
 export type DailyPick = {
   id: string; playlistId: string; playlistSpotifyId: string;
   trackId: string; name: string; confirmed: boolean;
+  sourceId: string; sourceName: string;
+};
+export type RotationSource = {
+  id: string; name: string; catalog: RotationTrack[];
+  /** Spotify playlist IDs enabled for this source; omitted means every managed playlist. */
+  playlistIds?: string[];
 };
 
 /** Randomized maximum matching: scarce choices must not waste a usable track. */
@@ -34,8 +40,35 @@ export function allocateDailyTracks(
   return [...assigned].map(([trackId, p]) => ({
     id: crypto.randomUUID(), playlistId: p.id, playlistSpotifyId: p.spotify_playlist_id,
     trackId, name: `Daily artist track: ${shuffled.find((t) => t.id === trackId)?.name ?? trackId}`,
-    confirmed: false,
+    confirmed: false, sourceId: "", sourceName: "",
   }));
+}
+
+/** Gives every source its own allocation pass: four sources means four tracks per enabled playlist. */
+export function allocateDailyTracksForSources(
+  playlists: RotationPlaylist[], sources: RotationSource[],
+  present: Map<string, Set<string>>, reserved = new Map<string, Set<string>>(),
+  random: () => number = Math.random,
+): DailyPick[] {
+  const uniquePlaylists = [...new Map(playlists.map((p) => [p.spotify_playlist_id, p])).values()];
+  const occupied = new Map([...reserved].map(([id, ids]) => [id, new Set(ids)]));
+  const picks: DailyPick[] = [];
+  for (const source of sources) {
+    const enabled = source.playlistIds
+      ? uniquePlaylists.filter((p) => source.playlistIds?.includes(p.spotify_playlist_id))
+      : uniquePlaylists;
+    const allocated = allocateDailyTracks(enabled, source.catalog, present, occupied, random);
+    for (const pick of allocated) {
+      picks.push({
+        ...pick, sourceId: source.id, sourceName: source.name,
+        name: `${pick.name}${source.name ? ` — ${source.name}` : ""}`,
+      });
+      const ids = occupied.get(pick.playlistSpotifyId) ?? new Set<string>();
+      ids.add(pick.trackId);
+      occupied.set(pick.playlistSpotifyId, ids);
+    }
+  }
+  return picks;
 }
 
 /** Daily reset follows the owner's UTC+8 calendar, not the server's timezone. */

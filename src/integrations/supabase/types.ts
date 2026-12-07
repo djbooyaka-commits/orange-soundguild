@@ -2350,6 +2350,7 @@ export type Database = {
           added_at: string
           artist_id: string
           artist_name: string
+          excluded_playlist_ids: NonNullable<Json>
           owner_id: string
           source_type: string
         }
@@ -2358,6 +2359,7 @@ export type Database = {
           added_at?: string
           artist_id: string
           artist_name?: string
+          excluded_playlist_ids?: NonNullable<Json>
           owner_id: string
           source_type?: string
         }
@@ -2365,6 +2367,7 @@ export type Database = {
           added_at?: string
           artist_id?: string
           artist_name?: string
+          excluded_playlist_ids?: NonNullable<Json>
           owner_id?: string
           source_type?: string
         }
@@ -3366,6 +3369,10 @@ export type Database = {
           _method: Database["public"]["Enums"]["payout_method"]
         }
         Returns: string
+      }
+      reset_spotify_helper_rotation: {
+        Args: { _day: string; _owner_id: string; _source_id?: string }
+        Returns: Json
       }
       respond_curator_invite: {
         Args: { _accept: boolean; _invite_id: string }
