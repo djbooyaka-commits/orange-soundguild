@@ -15,6 +15,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { PlayerProvider } from "@/components/player/PlayerContext";
 import { PlayerBar } from "@/components/player/PlayerBar";
 import SubscriptionRenewalBanner from "@/components/SubscriptionRenewalBanner";
+import TermsGate from "@/components/TermsGate";
 
 import { UploadsProvider } from "@/lib/uploads";
 import { LikesProvider } from "@/lib/likes";
@@ -175,6 +176,7 @@ function RootComponent() {
               {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
               <Outlet />
               {!isAuthPage && <SubscriptionRenewalBanner />}
+              <TermsGate />
               {!hidePlayer && <PlayerBar />}
 
               <Toaster />
