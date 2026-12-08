@@ -1,6 +1,7 @@
 # Windows Spotify Helper
 
 - Build the native Windows helper with Go and Walk, with CGO disabled, so its single executable needs no Python installation.
+- Holding-playlist pastes reuse the guarded Spotify paste path but carry no confirmation IDs; staging must never mark the original destination added.
 - Reuse the curator desktop endpoint and require explicit confirmation before marking pasted tracks added; desktop automation cannot verify playlist contents.
 - Open the selected playlist, bring only a verified Spotify.exe window forward and paste without a user countdown; never send keys when foreground verification fails.
 - Keep generated releases in public/downloads and rebuild with the source changes so the site serves the matching executable.

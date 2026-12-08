@@ -19,6 +19,8 @@ type App struct {
 	tracks                              *walk.TextEdit
 	manual                              *walk.TextEdit
 	playlist                            *walk.LineEdit
+	holdingPlaylist                     *walk.LineEdit
+	holdingButton                       *walk.PushButton
 	status                              *walk.Label
 	loadButton, addButton, manualButton *walk.PushButton
 	data                                []Playlist
@@ -31,6 +33,7 @@ func (a *App) setBusy(value bool) {
 	a.loadButton.SetEnabled(!value)
 	a.addButton.SetEnabled(!value)
 	a.manualButton.SetEnabled(!value)
+	a.holdingButton.SetEnabled(!value)
 }
 func (a *App) load() {
 	key := strings.TrimSpace(a.key.Text())
@@ -78,18 +81,33 @@ func (a *App) showTracks() {
 	a.tracks.SetText(strings.Join(names, "\r\n"))
 }
 func (a *App) addQueue() {
+	a.addSelectedQueue(false)
+}
+func (a *App) addHoldingQueue() {
+	a.addSelectedQueue(true)
+}
+func (a *App) addSelectedQueue(holding bool) {
 	i := a.list.CurrentIndex()
 	if i < 0 || i >= len(a.data) || len(a.data[i].Tracks) == 0 {
 		walk.MsgBox(a.window, "Nothing to add", "Select a playlist with waiting tracks.", walk.MsgBoxIconInformation)
 		return
 	}
 	p := a.data[i]
-	var uris, ids []string
-	for _, t := range p.Tracks {
-		uris = append(uris, t.URI)
-		ids = append(ids, t.ID)
+	link, name := "", p.Name
+	if holding {
+		link = strings.TrimSpace(a.holdingPlaylist.Text())
+		if link == "" {
+			walk.MsgBox(a.window, "Holding playlist", "Enter the link to a Spotify playlist you can edit.", walk.MsgBoxIconInformation)
+			return
+		}
+		name = "holding playlist (for " + p.Name + ")"
 	}
-	a.paste(p.SpotifyID, p.Name, uris, ids)
+	pid, uris, ids, err := queuePaste(p, link)
+	if err != nil {
+		walk.MsgBox(a.window, "Playlist link", err.Error(), walk.MsgBoxIconInformation)
+		return
+	}
+	a.paste(pid, name, uris, ids)
 }
 func (a *App) addManual() {
 	uris := manualTracks(a.manual.Text())
@@ -136,6 +154,9 @@ func (a *App) paste(pid, name string, uris, ids []string) {
 			if ids == nil {
 				a.setBusy(false)
 				a.status.SetText(fmt.Sprintf("Pasted %d track link(s). Check Spotify to confirm.", len(uris)))
+				if strings.HasPrefix(name, "holding playlist (for ") {
+					a.status.SetText(fmt.Sprintf("Pasted %d links to your holding playlist. Check Spotify. Original OSG queue kept for the final playlist.", len(uris)))
+				}
 				return
 			}
 			answer := walk.MsgBox(a.window, "Confirm in Spotify", fmt.Sprintf("Did all %d tracks appear in '%s'?\n\nYes = they are in the playlist, mark them added on OSG.\nNo = NOT added (for example, this Spotify account can't edit the playlist). They stay on your list.", len(uris), name), walk.MsgBoxYesNo|walk.MsgBoxIconQuestion)
@@ -178,6 +199,10 @@ func main() {
 					ListBox{AssignTo: &a.list, MinSize: Size{Height: 120}, OnCurrentIndexChanged: a.showTracks},
 					TextEdit{AssignTo: &a.tracks, ReadOnly: true, VScroll: true},
 					PushButton{AssignTo: &a.addButton, Text: "Add selected playlist's queue to Spotify", OnClicked: a.addQueue},
+					Label{Text: "Holding / custom playlist link (a playlist you can edit):"},
+					LineEdit{AssignTo: &a.holdingPlaylist},
+					PushButton{AssignTo: &a.holdingButton, Text: "Paste selected queue to holding playlist", OnClicked: a.addHoldingQueue},
+					Label{Text: "Holding pastes keep tracks queued on OSG until added to the intended playlist."},
 				}},
 				{Title: "Manual links", Layout: VBox{}, Children: []Widget{
 					Label{Text: "Spotify track links:"}, TextEdit{AssignTo: &a.manual, VScroll: true},

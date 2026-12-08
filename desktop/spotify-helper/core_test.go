@@ -21,6 +21,31 @@ func TestManualLinks(t *testing.T) {
 	}
 }
 
+func TestHoldingPlaylistKeepsOriginalQueue(t *testing.T) {
+	p := Playlist{SpotifyID: "1111111111111111111111", Tracks: []Track{
+		{ID: "submission-1", URI: "spotify:track:3333333333333333333333"},
+		{ID: "submission-2", URI: "spotify:track:4444444444444444444444"},
+	}}
+	for _, link := range []string{"https://open.spotify.com/playlist/2222222222222222222222?si=test", "spotify:playlist:2222222222222222222222"} {
+		pid, uris, ids, err := queuePaste(p, link)
+		if err != nil || pid != "2222222222222222222222" || !reflect.DeepEqual(uris, []string{p.Tracks[0].URI, p.Tracks[1].URI}) || ids != nil {
+			t.Fatalf("holding paste could mark original queue or used wrong tracks: %s %v %v %v", pid, uris, ids, err)
+		}
+	}
+	pid, _, ids, err := queuePaste(p, "")
+	if err != nil || pid != p.SpotifyID || !reflect.DeepEqual(ids, []string{"submission-1", "submission-2"}) {
+		t.Fatal("normal destination lost confirmation IDs")
+	}
+	for _, link := range []string{"not a playlist", "https://open.spotify.com/track/2222222222222222222222", "spotify:playlist:22222222222222222222223"} {
+		if _, _, _, err := queuePaste(p, link); err == nil {
+			t.Fatalf("accepted invalid holding link %q", link)
+		}
+	}
+	if _, _, _, err := queuePaste(Playlist{}, "spotify:playlist:2222222222222222222222"); err == nil {
+		t.Fatal("accepted empty queue")
+	}
+}
+
 func TestWaitingPlaylistsComeFirst(t *testing.T) {
 	playlists := []Playlist{
 		{ID: "empty-curator"},

@@ -55,6 +55,30 @@ func manualTracks(text string) []string {
 	return uris
 }
 
+// Holding pastes never carry confirmation IDs for the original destination.
+func queuePaste(p Playlist, holdingLink string) (string, []string, []string, error) {
+	if len(p.Tracks) == 0 {
+		return "", nil, nil, fmt.Errorf("Select a playlist with waiting tracks.")
+	}
+	pid := p.SpotifyID
+	holding := strings.TrimSpace(holdingLink) != ""
+	if holding {
+		match := playlistPattern.FindStringSubmatch(strings.TrimSpace(holdingLink))
+		if match == nil {
+			return "", nil, nil, fmt.Errorf("Enter a valid Spotify holding playlist link.")
+		}
+		pid = match[1]
+	}
+	var uris, ids []string
+	for _, t := range p.Tracks {
+		uris = append(uris, t.URI)
+		if !holding {
+			ids = append(ids, t.ID)
+		}
+	}
+	return pid, uris, ids, nil
+}
+
 func callAPI(client *http.Client, endpoint, key, action string, ids []string) (Response, error) {
 	payload := map[string]any{"key": strings.TrimSpace(key), "action": action}
 	if ids != nil {

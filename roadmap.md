@@ -1,3 +1,4 @@
+- [x] Spotify Helper: holding-playlist paste option keeps the original queue pending; Go tests and Windows v1.2.3 packaging passed. Actual holding paste needs Windows/Spotify testing after publication.
 - [x] Curator playlists tab: show joined playlists with direct Spotify links.
 - [x] Last.fm track submissions: show the destination playlist name to members.
 - [x] Artist profiles: show listening highlights in the right column.
