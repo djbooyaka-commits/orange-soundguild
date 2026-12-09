@@ -15,7 +15,7 @@ export const Route = createFileRoute("/api/public/hooks/sync-playlist-tracks")({
 
         const { data: playlists, error } = await supabaseAdmin
           .from("beta_room_playlists")
-          .select("id, room_id, spotify_playlist_id, track_hold_days, is_team, platform, auto_remove_expired")
+          .select("id, room_id, spotify_playlist_id, track_hold_days, is_team, platform, auto_remove_expired, helper_only")
           .limit(500);
         const { cleanupBetaPlaylist, cleanupCuratorPlaylist, CURATOR_EXPIRY_COLUMNS } = await import(
           "@/lib/api/expired-tracks.server"

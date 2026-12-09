@@ -405,7 +405,7 @@ async function addSubmissionTrackToSpotify(
 
   const { data: pl, error: playlistError } = await supabaseAdmin
     .from("curator_playlists")
-    .select("spotify_playlist_id")
+    .select("spotify_playlist_id, helper_only")
     .eq("id", sub.curator_playlist_id)
     .maybeSingle();
   if (playlistError) {
@@ -419,6 +419,8 @@ async function addSubmissionTrackToSpotify(
   if (!pl?.spotify_playlist_id) {
     return { ...autoAdd, error: "playlist_not_found" };
   }
+  // Someone else's Spotify playlist: skip Spotify and leave the track for the Spotify Helper.
+  if (pl.helper_only) return { attempted: false, added: false, error: "helper_only" };
 
   const token = await getCuratorAccessToken(curatorId, supabaseAdmin);
   if ("error" in token) {

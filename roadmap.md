@@ -56,3 +56,4 @@
 - [x] Dark mode: light/dark switch in the top bar with no white flash on load; profile avatar and Upload/Upgrade buttons no longer vanish on wide screens (top bar checked signed-in from 1280 to 2560 px).
 - [x] Streaming royalties: use actual subscription payment dates, preserve one payout per artist/month, and credit $27.94 in missed July-November payouts to four eligible artists.
 - [ ] Streaming royalties: Pioneer streams now count at half Superfan weight (Artist 4 / Superfan 2 / Pioneer 1) for future payouts; awaiting whether to reconcile earlier payouts before changing balances.
+- [x] Helper-only playlists: per-playlist switch (Curator and Stream Tracker) sends submissions straight to the Spotify Helper and skips old-song removal; Helper 1.2.4 asks Yes/No after a holding-playlist paste and clears confirmed tracks. Rule tests and download checks passed; the switch and Windows paste were not clicked through with a real account.

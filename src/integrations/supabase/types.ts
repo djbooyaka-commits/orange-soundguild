@@ -500,6 +500,7 @@ export type Database = {
           daily_submission_limit: number | null
           external_url: string | null
           genre: string | null
+          helper_only: boolean
           id: string
           image_url: string | null
           is_team: boolean
@@ -522,6 +523,7 @@ export type Database = {
           daily_submission_limit?: number | null
           external_url?: string | null
           genre?: string | null
+          helper_only?: boolean
           id?: string
           image_url?: string | null
           is_team?: boolean
@@ -543,6 +545,7 @@ export type Database = {
           daily_submission_limit?: number | null
           external_url?: string | null
           genre?: string | null
+          helper_only?: boolean
           id?: string
           image_url?: string | null
           is_team?: boolean
@@ -896,6 +899,7 @@ export type Database = {
           curator_id: string
           daily_submission_limit: number
           genre: string | null
+          helper_only: boolean
           id: string
           image_url: string | null
           is_osg: boolean
@@ -915,6 +919,7 @@ export type Database = {
           curator_id: string
           daily_submission_limit?: number
           genre?: string | null
+          helper_only?: boolean
           id?: string
           image_url?: string | null
           is_osg?: boolean
@@ -933,6 +938,7 @@ export type Database = {
           curator_id?: string
           daily_submission_limit?: number
           genre?: string | null
+          helper_only?: boolean
           id?: string
           image_url?: string | null
           is_osg?: boolean

@@ -26,6 +26,7 @@ type Row = {
 };
 
 function describeError(err?: string | null): string {
+  if (err === "helper_only") return "Helper-only playlist: this track is waiting in your Spotify Helper.";
   if (!err) return "Spotify did not add this track. Add it again or add it by hand.";
   if (err.includes("not_connected") || err.includes("reconnect") || err.includes("unauthorized"))
     return "Your Spotify link expired or is missing. Reconnect Spotify, then press Add to Spotify.";

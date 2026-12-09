@@ -100,12 +100,15 @@ func (a *App) addSelectedQueue(holding bool) {
 			walk.MsgBox(a.window, "Holding playlist", "Enter the link to a Spotify playlist you can edit.", walk.MsgBoxIconInformation)
 			return
 		}
-		name = "holding playlist (for " + p.Name + ")"
+		name = "your holding playlist (for " + p.Name + ")"
 	}
 	pid, uris, ids, err := queuePaste(p, link)
 	if err != nil {
 		walk.MsgBox(a.window, "Playlist link", err.Error(), walk.MsgBoxIconInformation)
 		return
+	}
+	if !holding {
+		name = "'" + name + "'"
 	}
 	a.paste(pid, name, uris, ids)
 }
@@ -143,7 +146,7 @@ func (a *App) paste(pid, name string, uris, ids []string) {
 	}
 	key := strings.TrimSpace(a.key.Text())
 	a.setBusy(true)
-	a.status.SetText(fmt.Sprintf("Opening '%s' in Spotify. The helper will bring Spotify forward and paste automatically.", name))
+	a.status.SetText(fmt.Sprintf("Opening %s in Spotify. The helper will bring Spotify forward and paste automatically.", name))
 	go func() {
 		if err := focusSpotifyAndPaste(); err != nil {
 			a.window.Synchronize(func() { a.setBusy(false); a.status.SetText(err.Error()) })
@@ -154,12 +157,9 @@ func (a *App) paste(pid, name string, uris, ids []string) {
 			if ids == nil {
 				a.setBusy(false)
 				a.status.SetText(fmt.Sprintf("Pasted %d track link(s). Check Spotify to confirm.", len(uris)))
-				if strings.HasPrefix(name, "holding playlist (for ") {
-					a.status.SetText(fmt.Sprintf("Pasted %d links to your holding playlist. Check Spotify. Original OSG queue kept for the final playlist.", len(uris)))
-				}
 				return
 			}
-			answer := walk.MsgBox(a.window, "Confirm in Spotify", fmt.Sprintf("Did all %d tracks appear in '%s'?\n\nYes = they are in the playlist, mark them added on OSG.\nNo = NOT added (for example, this Spotify account can't edit the playlist). They stay on your list.", len(uris), name), walk.MsgBoxYesNo|walk.MsgBoxIconQuestion)
+			answer := walk.MsgBox(a.window, "Confirm in Spotify", fmt.Sprintf("Did all %d tracks appear in %s?\n\nYes = they are in the playlist, mark them added on OSG and remove them from this list.\nNo = NOT added (for example, this Spotify account can't edit the playlist). They stay on your list.", len(uris), name), walk.MsgBoxYesNo|walk.MsgBoxIconQuestion)
 			if answer != walk.DlgCmdYes {
 				a.setBusy(false)
 				a.status.SetText("Not added - kept on your list. Switch to the Spotify account that owns this playlist and try again.")
@@ -202,7 +202,7 @@ func main() {
 					Label{Text: "Holding / custom playlist link (a playlist you can edit):"},
 					LineEdit{AssignTo: &a.holdingPlaylist},
 					PushButton{AssignTo: &a.holdingButton, Text: "Paste selected queue to holding playlist", OnClicked: a.addHoldingQueue},
-					Label{Text: "Holding pastes keep tracks queued on OSG until added to the intended playlist."},
+					Label{Text: "After pasting, answer Yes to remove the tracks from your list, or No to keep them."},
 				}},
 				{Title: "Manual links", Layout: VBox{}, Children: []Widget{
 					Label{Text: "Spotify track links:"}, TextEdit{AssignTo: &a.manual, VScroll: true},

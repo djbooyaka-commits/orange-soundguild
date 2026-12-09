@@ -218,7 +218,7 @@ export const listBetaRoomPlaylists = createServerFn({ method: "POST" })
     await assertMember(supabaseAdmin, data.roomId, context.userId);
     const { data: rows } = await supabaseAdmin
       .from("beta_room_playlists")
-      .select("id, spotify_playlist_id, name, image_url, track_hold_days, is_team, created_at, daily_submission_limit, accept_pool_submissions, genre, platform, external_url, auto_remove_expired")
+      .select("id, spotify_playlist_id, name, image_url, track_hold_days, is_team, created_at, daily_submission_limit, accept_pool_submissions, genre, platform, external_url, auto_remove_expired, helper_only")
       .eq("room_id", data.roomId)
       .order("created_at", { ascending: true });
 
@@ -250,6 +250,7 @@ export const listBetaRoomPlaylists = createServerFn({ method: "POST" })
       inPool: Boolean(r.accept_pool_submissions),
       genre: (r.genre as string | null) ?? null,
       autoRemoveExpired: Boolean(r.auto_remove_expired),
+      helperOnly: Boolean(r.helper_only),
       trackCount: counts.get(r.id) ?? 0,
     }));
   });
@@ -1192,7 +1193,7 @@ async function addBetaSubmissionToPlaylist(
   if (opts.manual) return { added: true, error: null, note: "Approved and marked as added to your playlist." };
   const { data: pl } = await supabaseAdmin
     .from("beta_room_playlists")
-    .select("platform, external_url, spotify_playlist_id")
+    .select("platform, external_url, spotify_playlist_id, helper_only")
     .eq("id", sub.playlist_id)
     .maybeSingle();
   const { autoAddTarget, manualAddNote } = await import("@/lib/submission-auto-add");
@@ -1221,6 +1222,12 @@ async function addBetaSubmissionToPlaylist(
     if (!opts.auto) return { added: true, error: null, note: "Approved and marked as added to your playlist." };
     const note = manualAddNote(pl?.platform as string | null);
     return { added: false, error: note, note };
+  }
+
+  if (pl?.helper_only) {
+    // Someone else's Spotify playlist: skip Spotify and leave the track for the Spotify Helper.
+    const { HELPER_ONLY_NOTE } = await import("./expired-tracks.server");
+    return { added: false, error: HELPER_ONLY_NOTE, note: "Approved. Waiting in your Spotify Helper." };
   }
 
   try {
@@ -1362,9 +1369,10 @@ export const addBetaSubmissionToSpotify = createServerFn({ method: "POST" })
     );
     const { data: pl } = await supabaseAdmin
       .from("beta_room_playlists")
-      .select("spotify_playlist_id")
+      .select("spotify_playlist_id, helper_only")
       .eq("id", sub.playlist_id)
       .maybeSingle();
+    if (pl?.helper_only) return { spotifyNote: "Helper-only playlist: add this track with the Spotify Helper." };
     const token = await getBetaAccessToken(context.userId, supabaseAdmin);
     if (!token || !pl) return { spotifyNote: "Connect Spotify to add tracks automatically." };
 
@@ -1504,4 +1512,26 @@ export const approveAllPendingBetaSubmissionsAdded = createServerFn({ method: "P
         .upsert(group, { onConflict: "room_id,playlist_id,spotify_track_id" });
     }
     return { count: rows?.length ?? 0 };
+  });
+
+/** Room owner marks a Spotify playlist "Helper only": the site never adds to or removes from it on Spotify. */
+export const setBetaPlaylistHelperOnly = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { playlistId: string; on: boolean }) => ({
+    playlistId: String(data?.playlistId ?? ""),
+    on: Boolean(data?.on),
+  }))
+  .handler(async ({ context, data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { setHelperOnlyForOwner } = await import("./expired-tracks.server");
+    const { data: pl } = await supabaseAdmin
+      .from("beta_room_playlists")
+      .select("room_id, spotify_playlist_id, platform")
+      .eq("id", data.playlistId)
+      .maybeSingle();
+    if (!pl) throw new Error("Playlist not found");
+    await assertOwner(supabaseAdmin, pl.room_id as string, context.userId);
+    if ((pl.platform ?? "spotify") !== "spotify") throw new Error("Helper only is for Spotify playlists");
+    await setHelperOnlyForOwner(supabaseAdmin, context.userId, pl.spotify_playlist_id as string, data.on);
+    return { on: data.on };
   });

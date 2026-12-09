@@ -55,7 +55,8 @@ func manualTracks(text string) []string {
 	return uris
 }
 
-// Holding pastes never carry confirmation IDs for the original destination.
+// Holding pastes keep the confirmation IDs: the curator confirms the paste, then the
+// playlist owner moves the tracks on, so a confirmed holding paste clears the queue.
 func queuePaste(p Playlist, holdingLink string) (string, []string, []string, error) {
 	if len(p.Tracks) == 0 {
 		return "", nil, nil, fmt.Errorf("Select a playlist with waiting tracks.")
@@ -72,9 +73,7 @@ func queuePaste(p Playlist, holdingLink string) (string, []string, []string, err
 	var uris, ids []string
 	for _, t := range p.Tracks {
 		uris = append(uris, t.URI)
-		if !holding {
-			ids = append(ids, t.ID)
-		}
+		ids = append(ids, t.ID)
 	}
 	return pid, uris, ids, nil
 }

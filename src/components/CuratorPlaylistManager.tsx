@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { ListMusic, Plus, Trash2, Loader2, RefreshCw, Star, Clock } from "lucide-react";
+import { ListMusic, Plus, Trash2, Loader2, RefreshCw, Star, Clock, Laptop } from "lucide-react";
 import {
   addCuratorPlaylist,
   listMyCuratorPlaylists,
@@ -10,6 +10,7 @@ import {
   setCuratorPlaylistHoldDays,
   setCuratorPlaylistDailyLimit,
   setCuratorPlaylistAutoRemoveExpired,
+  setCuratorPlaylistHelperOnly,
   cleanupMyExpiredCuratorTracks,
 } from "@/lib/api/curator.functions";
 import { setCuratorPlaylistIsTeam } from "@/lib/api/curator-team.functions";
@@ -24,6 +25,7 @@ type Playlist = {
   is_team?: boolean;
   is_osg?: boolean;
   auto_remove_expired?: boolean;
+  helper_only?: boolean;
   accept_pool_submissions?: boolean;
   genre?: string | null;
   track_hold_days?: number | null;
@@ -42,6 +44,7 @@ export function CuratorPlaylistManager() {
   const setLimitFn = useServerFn(setCuratorPlaylistDailyLimit);
   const setGenreFn = useServerFn(setCuratorPlaylistGenre);
   const setExpireFn = useServerFn(setCuratorPlaylistAutoRemoveExpired);
+  const setHelperOnlyFn = useServerFn(setCuratorPlaylistHelperOnly);
   const cleanupFn = useServerFn(cleanupMyExpiredCuratorTracks);
 
   const [items, setItems] = useState<Playlist[]>([]);
@@ -133,6 +136,22 @@ export function CuratorPlaylistManager() {
       await refresh();
     } catch (ex: any) {
       setErr(ex?.message ?? "Failed to update Team playlist");
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const toggleHelperOnly = async (p: Playlist) => {
+    const on = !p.helper_only;
+    if (on && !window.confirm(`Make "${p.name}" Helper only? Submitted tracks will wait in your Spotify Helper instead of being added by the site, and old songs will no longer be removed from it automatically.`)) return;
+    setTogglingId(p.id);
+    setErr(null);
+    try {
+      await setHelperOnlyFn({ data: { playlistId: p.id, on } });
+      await refresh();
+      setSyncMsg(on ? `${p.name} is now Helper only. New tracks go to your Spotify Helper.` : `${p.name} is back to normal: the site adds tracks to Spotify again.`);
+    } catch (ex: any) {
+      setErr(ex?.message ?? "Failed to update Helper only");
     } finally {
       setTogglingId(null);
     }
@@ -362,7 +381,18 @@ export function CuratorPlaylistManager() {
               <option value="">Genre…</option>
               {PLAYLIST_GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
             </select>
-            {!p.is_team && !p.is_osg && (
+            {!p.is_osg && (
+              <button
+                onClick={() => toggleHelperOnly(p)}
+                disabled={busy || togglingId === p.id}
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium disabled:opacity-50 ${p.helper_only ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "border-border hover:bg-muted"}`}
+                title="For playlists you can't edit on Spotify. Submitted tracks wait in your Spotify Helper instead of being added by the site, and old songs are never removed automatically."
+              >
+                <Laptop className="h-3 w-3" />
+                {p.helper_only ? "Helper only: On" : "Helper only"}
+              </button>
+            )}
+            {!p.is_team && !p.is_osg && !p.helper_only && (
               <button
                 onClick={() => toggleExpire(p)}
                 disabled={busy || togglingId === p.id}

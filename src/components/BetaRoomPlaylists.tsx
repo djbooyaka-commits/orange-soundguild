@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { ListMusic, ListPlus, Plus, Loader2, RefreshCw, Trash2, Clock } from "lucide-react";
+import { ListMusic, ListPlus, Plus, Loader2, RefreshCw, Trash2, Clock, Laptop } from "lucide-react";
 import { toast } from "sonner";
 import {
   listBetaRoomPlaylists,
@@ -14,6 +14,7 @@ import {
   setBetaPlaylistGenre,
   setBetaPlaylistTracklist,
   setBetaPlaylistAutoRemoveExpired,
+  setBetaPlaylistHelperOnly,
 } from "@/lib/api/beta-curator.functions";
 import { syncOsgRoomPlaylist } from "@/lib/api/osg-room-streams.functions";
 import { PLAYLIST_GENRES } from "@/lib/playlist-genres";
@@ -36,6 +37,7 @@ type Playlist = {
   inPool?: boolean;
   genre?: string | null;
   autoRemoveExpired?: boolean;
+  helperOnly?: boolean;
   trackCount: number;
 };
 
@@ -62,6 +64,7 @@ export function BetaRoomPlaylists({
   const limitFn = useServerFn(setBetaPlaylistDailyLimit);
   const genreFn = useServerFn(setBetaPlaylistGenre);
   const expireFn = useServerFn(setBetaPlaylistAutoRemoveExpired);
+  const helperOnlyFn = useServerFn(setBetaPlaylistHelperOnly);
   const [limitDrafts, setLimitDrafts] = useState<Record<string, string>>({});
   const tracklistFn = useServerFn(setBetaPlaylistTracklist);
   const osgSyncFn = useServerFn(syncOsgRoomPlaylist);
@@ -164,6 +167,22 @@ export function BetaRoomPlaylists({
       await removeFn({ data: { playlistId: id } });
       await refresh();
       onChanged?.();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const toggleHelperOnly = async (p: Playlist) => {
+    const on = !p.helperOnly;
+    if (on && !window.confirm(`Make "${p.name}" Helper only? Submitted tracks will wait in your Spotify Helper instead of being added by the site, and old songs will no longer be removed from it automatically.`)) return;
+    setBusyId(p.id);
+    try {
+      await helperOnlyFn({ data: { playlistId: p.id, on } });
+      toast.success(on ? "Helper only is on · new tracks go to your Spotify Helper" : "Helper only is off · the site adds tracks to Spotify again");
+      await refresh();
+      onChanged?.();
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not update Helper only");
     } finally {
       setBusyId(null);
     }
@@ -411,7 +430,18 @@ export function BetaRoomPlaylists({
                   <option value="">Genre…</option>
                   {PLAYLIST_GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
                 </select>
-                {!p.isTeam && (p.platform ?? "spotify") === "spotify" && (
+                {(p.platform ?? "spotify") === "spotify" && (
+                  <button
+                    onClick={() => toggleHelperOnly(p)}
+                    disabled={busyId === p.id}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium disabled:opacity-50 ${p.helperOnly ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "border-border hover:bg-muted"}`}
+                    title="For playlists you can't edit on Spotify. Submitted tracks wait in your Spotify Helper instead of being added by the site, and old songs are never removed automatically."
+                  >
+                    <Laptop className="h-3 w-3" />
+                    {p.helperOnly ? "Helper only: On" : "Helper only"}
+                  </button>
+                )}
+                {!p.isTeam && !p.helperOnly && (p.platform ?? "spotify") === "spotify" && (
                   <button
                     onClick={() => toggleExpire(p)}
                     disabled={busyId === p.id}

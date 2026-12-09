@@ -101,3 +101,8 @@ test("passed member stays 'Re-add pending' when Spotify refuses the add", async 
   assert.equal(r.deleted, false);
   assert.deepEqual(r.pending, ["m"]);
 });
+
+test("Helper-only playlists are never touched by the old-song removal job", () => {
+  assert.equal(canAutoRemoveExpired({ is_team: false, platform: "spotify", helper_only: true }), false);
+  assert.equal(canAutoRemoveExpired({ is_team: false, platform: "spotify", helper_only: false }), true);
+});

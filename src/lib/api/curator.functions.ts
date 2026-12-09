@@ -319,7 +319,7 @@ export const listMyCuratorPlaylists = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data } = await context.supabase
       .from("curator_playlists")
-      .select("id, spotify_playlist_id, name, image_url, created_at, is_osg, is_team, team_weekly_min, track_hold_days, daily_submission_limit, accept_pool_submissions, genre, auto_remove_expired")
+      .select("id, spotify_playlist_id, name, image_url, created_at, is_osg, is_team, team_weekly_min, track_hold_days, daily_submission_limit, accept_pool_submissions, genre, auto_remove_expired, helper_only")
       .eq("curator_id", context.userId)
       .order("created_at", { ascending: false });
     return data ?? [];
@@ -460,4 +460,24 @@ export const listCuratorPlaylistMemberBalances = createServerFn({ method: "GET" 
       out[r.user_id] = Number(r.balance) || 0;
     }
     return out;
+  });
+
+/** Curator marks a playlist "Helper only": the site never adds to or removes from it on Spotify. */
+export const setCuratorPlaylistHelperOnly = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { playlistId: string; on: boolean }) => ({
+    playlistId: String(data?.playlistId ?? ""),
+    on: Boolean(data?.on),
+  }))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { setHelperOnlyForOwner } = await import("./expired-tracks.server");
+    const { data: pl } = await supabaseAdmin
+      .from("curator_playlists")
+      .select("curator_id, spotify_playlist_id")
+      .eq("id", data.playlistId)
+      .maybeSingle();
+    if (!pl || pl.curator_id !== context.userId) throw new Error("Only the curator can do that");
+    await setHelperOnlyForOwner(supabaseAdmin, context.userId, pl.spotify_playlist_id, data.on);
+    return { on: data.on };
   });
