@@ -69,3 +69,11 @@ test("another curator does not receive the owner's Last.fm queue", async () => {
   const { db } = fixture();
   assert.deepEqual(await loadDesktopQueue(db, "stranger"), { playlists: [] });
 });
+test("a playlist marked Helper only on either record is flagged for the desktop Helper", async () => {
+  const plain = fixture();
+  assert.equal((await loadDesktopQueue(plain.db, "owner")).playlists[0]?.helper_only, false);
+  const marked = fixture();
+  const room = marked.tables["beta_room_playlists"]?.find((p) => p["id"] === "lastfm");
+  if (room) room["helper_only"] = true;
+  assert.equal((await loadDesktopQueue(marked.db, "owner")).playlists[0]?.helper_only, true);
+});

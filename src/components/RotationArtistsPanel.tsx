@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ListChecks, Music, Plus, RefreshCw, X } from "lucide-react";
+import { ListChecks, Music, Pencil, Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import {
-  addPastedSongList, addRotationArtist, getTodayRotationPicks, listRotationArtists,
+  addPastedSongList, addRotationArtist, getPastedSongList, getTodayRotationPicks, listRotationArtists,
   listRotationPlaylists, removeRotationArtist, updateRotationArtistExclusions,
 } from "@/lib/api/spotify-helper-artists.functions";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,8 @@ export function RotationArtistsPanel() {
   const paste = useServerFn(addPastedSongList);
   const [listName, setListName] = useState("");
   const [pasted, setPasted] = useState("");
+  const loadPasted = useServerFn(getPastedSongList);
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
 
   const artists = useQuery({ queryKey: ["rotation-artists"], queryFn: () => list() });
   const playlists = useQuery({ queryKey: ["rotation-playlists"], queryFn: () => playlistList() });
@@ -35,9 +37,17 @@ export function RotationArtistsPanel() {
     void qc.invalidateQueries({ queryKey: ["rotation-picks"] });
   };
   const pasteM = useMutation({
-    mutationFn: () => paste({ data: { name: listName, text: pasted } }),
-    onSuccess: (r) => { setPasted(""); setListName(""); toast.success(`${r.replaced ? "Updated" : "Saved"} "${r.name}" with ${r.count} songs`); refresh(); },
+    mutationFn: () => paste({ data: { name: listName, text: pasted, ...(editing ? { sourceId: editing.id } : {}) } }),
+    onSuccess: (r) => { setPasted(""); setListName(""); setEditing(null); toast.success(`${r.replaced ? "Updated" : "Saved"} "${r.name}" with ${r.count} songs`); refresh(); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save list"),
+  });
+  const editM = useMutation({
+    mutationFn: (artistId: string) => loadPasted({ data: { artistId } }),
+    onSuccess: (r) => {
+      setEditing({ id: r.artistId, name: r.name }); setListName(r.name); setPasted(r.text);
+      document.getElementById("pasted-song-list-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not load that list"),
   });
   const addM = useMutation({
     mutationFn: (l: string) => add({ data: { link: l } }),
@@ -75,13 +85,15 @@ export function RotationArtistsPanel() {
         <Input value={link} onChange={(e) => setLink(e.target.value)} aria-label="Spotify song source" placeholder="Spotify artist or playlist link" />
         <Button type="submit" size="sm" disabled={addM.isPending || !link.trim()} className="shrink-0"><Plus /> Add</Button>
       </form>
-      <form className="mt-3 space-y-2 rounded-md border border-border bg-muted/30 p-3"
+      <form id="pasted-song-list-form" className="mt-3 space-y-2 rounded-md border border-border bg-muted/30 p-3"
         onSubmit={(e) => { e.preventDefault(); if (listName.trim() && pasted.trim()) pasteM.mutate(); }}>
-        <p className="text-sm font-medium">Paste songs (fastest, no Spotify busy errors)</p>
+        <p className="text-sm font-medium">{editing ? `Editing "${editing.name}"` : "Paste songs (fastest, no Spotify busy errors)"}</p>
+        {editing && <p className="text-xs text-muted-foreground">Add, delete or change the song links below, or rename the list, then save.</p>}
         <p className="text-xs text-muted-foreground">In the Spotify app open an artist's playlist, click a song, press Ctrl+A then Ctrl+C, and paste here. Use the same name again to replace a list.</p>
         <Input value={listName} onChange={(e) => setListName(e.target.value)} aria-label="List name" placeholder="List name, e.g. OM BooyakaMix" maxLength={80} />
         <Textarea value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="Pasted Spotify songs" placeholder="https://open.spotify.com/track/…" rows={4} />
-        <Button type="submit" size="sm" disabled={pasteM.isPending || !listName.trim() || !pasted.trim()}><Plus /> Save pasted songs</Button>
+        <Button type="submit" size="sm" disabled={pasteM.isPending || !listName.trim() || !pasted.trim()}><Plus /> {editing ? "Save changes" : "Save pasted songs"}</Button>
+        {editing && <Button type="button" size="sm" variant="ghost" className="ml-2" onClick={() => { setEditing(null); setListName(""); setPasted(""); }}>Cancel</Button>}
       </form>
       <ul className="mt-3 space-y-2">
         {artists.isLoading && <li className="text-sm text-muted-foreground">Loading…</li>}
@@ -105,6 +117,12 @@ export function RotationArtistsPanel() {
                   onClick={() => toggleSource(a.artist_id, a.excluded_playlist_ids)}>
                   <ListChecks /> Playlists{enabledCount === undefined || !playlists.data ? "" : ` (${enabledCount}/${playlists.data.length})`}
                 </Button>
+                {a.source_type === "pasted" && (
+                  <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={editM.isPending}
+                    aria-label={`Edit ${a.artist_name || "list"}`} onClick={() => editM.mutate(a.artist_id)}>
+                    <Pencil /> Edit
+                  </Button>
+                )}
                 <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={`Remove ${a.artist_name || a.artist_id}`}
                   disabled={removeM.isPending} onClick={() => removeM.mutate(a.artist_id)}>
                   <X className="h-4 w-4" />

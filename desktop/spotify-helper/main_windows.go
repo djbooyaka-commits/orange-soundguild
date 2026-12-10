@@ -56,7 +56,7 @@ func (a *App) load() {
 			names := make([]string, len(a.data))
 			total := 0
 			for i, p := range a.data {
-				names[i] = fmt.Sprintf("%s — %d to add", p.Name, len(p.Tracks))
+				names[i] = playlistLabel(p)
 				total += len(p.Tracks)
 			}
 			a.list.SetModel(names)
@@ -93,6 +93,10 @@ func (a *App) addSelectedQueue(holding bool) {
 		return
 	}
 	p := a.data[i]
+	if directPasteBlocked(p, holding) {
+		walk.MsgBox(a.window, "Helper only playlist", "'"+p.Name+"' is marked Helper only on OSG, so it can't be added to directly.\n\nUse \"Paste selected queue to holding playlist\" instead.", walk.MsgBoxIconWarning)
+		return
+	}
 	link, name := "", p.Name
 	if holding {
 		link = strings.TrimSpace(a.holdingPlaylist.Text())
@@ -109,6 +113,8 @@ func (a *App) addSelectedQueue(holding bool) {
 	}
 	if !holding {
 		name = "'" + name + "'"
+	} else if path, err := settingsPath(); err == nil {
+		_ = saveSettings(path, Settings{HoldingPlaylist: link})
 	}
 	a.paste(pid, name, uris, ids)
 }
@@ -199,7 +205,7 @@ func main() {
 					ListBox{AssignTo: &a.list, MinSize: Size{Height: 120}, OnCurrentIndexChanged: a.showTracks},
 					TextEdit{AssignTo: &a.tracks, ReadOnly: true, VScroll: true},
 					PushButton{AssignTo: &a.addButton, Text: "Add selected playlist's queue to Spotify", OnClicked: a.addQueue},
-					Label{Text: "Holding / custom playlist link (a playlist you can edit):"},
+					Label{Text: "Holding / custom playlist link (a playlist you can edit) - remembered after a paste:"},
 					LineEdit{AssignTo: &a.holdingPlaylist},
 					PushButton{AssignTo: &a.holdingButton, Text: "Paste selected queue to holding playlist", OnClicked: a.addHoldingQueue},
 					Label{Text: "After pasting, answer Yes to remove the tracks from your list, or No to keep them."},
@@ -216,6 +222,9 @@ func main() {
 	if err != nil {
 		walk.MsgBox(nil, "OSG Spotify Helper", err.Error(), walk.MsgBoxIconError)
 		return
+	}
+	if path, err := settingsPath(); err == nil {
+		a.holdingPlaylist.SetText(loadSettings(path).HoldingPlaylist)
 	}
 	// Update only on opening, before a paste or confirmation can be interrupted.
 	go a.window.Synchronize(func() { a.checkForUpdate() })

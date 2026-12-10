@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -137,5 +138,35 @@ func TestPasteRequiresSpotifyFocus(t *testing.T) {
 	blocked := errors.New("blocked")
 	if err := pasteWhenSpotifyActive(func() bool { return true }, func() error { return blocked }); !errors.Is(err, blocked) {
 		t.Fatalf("hid Windows paste failure: %v", err)
+	}
+}
+
+func TestHoldingLinkIsRememberedAndHelperOnlyIsMarked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "OSG-Spotify-Helper", "config.json")
+	if got := loadSettings(path); got.HoldingPlaylist != "" {
+		t.Fatalf("missing settings = %q, want empty", got.HoldingPlaylist)
+	}
+	link := "https://open.spotify.com/playlist/1234567890123456789012"
+	if err := saveSettings(path, Settings{HoldingPlaylist: link}); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadSettings(path); got.HoldingPlaylist != link {
+		t.Fatalf("remembered link = %q, want %q", got.HoldingPlaylist, link)
+	}
+	if err := saveSettings(path, Settings{HoldingPlaylist: "not a playlist"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadSettings(path); got.HoldingPlaylist != "" {
+		t.Fatalf("invalid saved link was restored: %q", got.HoldingPlaylist)
+	}
+	p := Playlist{Name: "SCROBBLES MY 5", HelperOnly: true, Tracks: []Track{{ID: "a"}}}
+	if got := playlistLabel(p); got != "SCROBBLES MY 5 [Helper only] — 1 to add" {
+		t.Fatalf("label = %q", got)
+	}
+	if got := playlistLabel(Playlist{Name: "GroundShakers"}); got != "GroundShakers — 0 to add" {
+		t.Fatalf("label = %q", got)
+	}
+	if !directPasteBlocked(p, false) || directPasteBlocked(p, true) || directPasteBlocked(Playlist{}, false) {
+		t.Fatal("only a direct paste into a Helper only playlist may be blocked")
 	}
 }

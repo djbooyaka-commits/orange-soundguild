@@ -8,4 +8,4 @@
 - Load both curator and owner-scoped Last.fm Spotify queues through the shared endpoint; keep UUID track IDs compatible with older helpers.
 - Stably move playlists with waiting tracks ahead of empty playlists on every queue load; this makes pending additions easy to find without reshuffling each group.
 - Check updates on opening from the fixed HTTPS site URL without curator credentials, verify bounded size/SHA-256 and Windows architecture, then swap via a detached helper with retries and rollback; this prevents interrupted pastes and locked-executable failures.
-- Bump version.txt for each desktop release and generate spotify-helper-update.json from the packaged executable; the manifest and binary must ship together.
+- Bump version.txt for each desktop release and generate spotify-helper-update.json from the packaged executable; the manifest and binary must ship together.- Persist only non-secret settings (the holding playlist link) in the user config folder and never the desktop key; a Helper only playlist is labelled in the queue and refuses a direct paste, because its owner's Spotify account is the only one that can edit it.

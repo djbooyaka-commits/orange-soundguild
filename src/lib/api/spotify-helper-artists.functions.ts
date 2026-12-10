@@ -118,14 +118,17 @@ export const updateRotationArtistExclusions = createServerFn({ method: "POST" })
 /** Saves songs pasted from the Spotify app as a source — no Spotify API calls. */
 export const addPastedSongList = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ name: z.string().trim().min(1).max(80), text: z.string().max(400_000) }).parse(d))
+  .inputValidator((d) => z.object({ name: z.string().trim().min(1).max(80), text: z.string().max(400_000), sourceId: spotifyPlaylistId.optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const ids = parseSpotifyTrackIds(data.text);
     if (!ids.length) throw new Error("No Spotify song links found. In Spotify, select the songs (Ctrl+A), copy (Ctrl+C) and paste here.");
     if (ids.length > 5000) throw new Error("Up to 5000 songs per list");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const existing = await supabaseAdmin.from("spotify_helper_rotation_artists").select("artist_id").eq("owner_id", context.userId).eq("source_type", "pasted").eq("artist_name", data.name).maybeSingle();
+    // Editing targets the saved list by id (so it can be renamed); otherwise the same name replaces a list.
+    const lookup = supabaseAdmin.from("spotify_helper_rotation_artists").select("artist_id").eq("owner_id", context.userId).eq("source_type", "pasted");
+    const existing = await (data.sourceId ? lookup.eq("artist_id", data.sourceId) : lookup.eq("artist_name", data.name)).maybeSingle();
     if (existing.error) throw new Error("Could not check saved lists");
+    if (data.sourceId && !existing.data) throw new Error("That list no longer exists. Save it as a new list.");
     if (!existing.data) {
       const count = await supabaseAdmin.from("spotify_helper_rotation_artists").select("artist_id", { count: "exact", head: true }).eq("owner_id", context.userId);
       if (count.error) throw new Error("Could not check saved sources");
@@ -148,6 +151,23 @@ export const addPastedSongList = createServerFn({ method: "POST" })
     if (cache.error) throw new Error("Could not save list songs");
     await resetSourcePicks(context.userId, sourceId);
     return { name: data.name, count: ids.length, replaced: !!existing.data };
+  });
+
+/** The saved links of one of the caller's pasted lists, for editing. */
+export const getPastedSongList = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ artistId: spotifyPlaylistId }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const source = await supabaseAdmin.from("spotify_helper_rotation_artists").select("artist_name")
+      .eq("owner_id", context.userId).eq("artist_id", data.artistId).eq("source_type", "pasted").maybeSingle();
+    if (source.error || !source.data) throw new Error("Could not load that list");
+    const cache = await supabaseAdmin.from("spotify_helper_artist_catalog_cache").select("tracks")
+      .eq("owner_id", context.userId).eq("artist_id", data.artistId).maybeSingle();
+    if (cache.error) throw new Error("Could not load that list");
+    const ids = stringArray((Array.isArray(cache.data?.tracks) ? cache.data.tracks : [])
+      .map((t) => (t && typeof t === "object" && !Array.isArray(t) ? (t as Record<string, unknown>)["id"] : null)));
+    return { artistId: data.artistId, name: source.data.artist_name ?? "", text: ids.map((id) => `https://open.spotify.com/track/${id}`).join("\n") };
   });
 
 /** Today's daily artist picks, same as the Windows Helper will load. */

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -20,10 +22,11 @@ type Track struct {
 	URI  string `json:"uri"`
 }
 type Playlist struct {
-	ID        string  `json:"id"`
-	Name      string  `json:"name"`
-	SpotifyID string  `json:"spotify_playlist_id"`
-	Tracks    []Track `json:"tracks"`
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	SpotifyID  string  `json:"spotify_playlist_id"`
+	HelperOnly bool    `json:"helper_only"`
+	Tracks     []Track `json:"tracks"`
 }
 type Response struct {
 	Playlists []Playlist `json:"playlists"`
@@ -41,6 +44,54 @@ func prioritizeWaitingPlaylists(playlists []Playlist) {
 		return len(playlists[i].Tracks) > 0 && len(playlists[j].Tracks) == 0
 	})
 }
+
+// Settings hold only the holding playlist link; the desktop key is never written to disk.
+type Settings struct {
+	HoldingPlaylist string `json:"holding_playlist"`
+}
+
+func settingsPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "OSG-Spotify-Helper", "config.json"), nil
+}
+
+func loadSettings(path string) Settings {
+	var s Settings
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) > 1<<16 || json.Unmarshal(data, &s) != nil {
+		return Settings{}
+	}
+	if playlistPattern.FindStringSubmatch(strings.TrimSpace(s.HoldingPlaylist)) == nil {
+		s.HoldingPlaylist = ""
+	}
+	return s
+}
+
+func saveSettings(path string, s Settings) error {
+	data, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
+}
+
+func playlistLabel(p Playlist) string {
+	mark := ""
+	if p.HelperOnly {
+		mark = " [Helper only]"
+	}
+	return fmt.Sprintf("%s%s — %d to add", p.Name, mark, len(p.Tracks))
+}
+
+// A Helper only playlist belongs to someone else's Spotify account, so its queue
+// may only be pasted into the holding playlist.
+func directPasteBlocked(p Playlist, holding bool) bool { return p.HelperOnly && !holding }
 
 func manualTracks(text string) []string {
 	var uris []string
