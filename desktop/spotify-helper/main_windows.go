@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"runtime"
 	"strings"
@@ -25,6 +26,14 @@ type App struct {
 	loadButton, addButton, manualButton *walk.PushButton
 	data                                []Playlist
 	busy                                bool
+	rotation                            rotationState
+	rotationText                        *walk.TextEdit
+	rotationMinutes                     *walk.NumberEdit
+	rotationToggle                      *walk.PushButton
+	rotationConfirm                     *walk.PushButton
+	rotationStatus                      *walk.Label
+	rotationCancel                      context.CancelFunc
+	rotationGeneration                  int
 }
 
 func (a *App) message(text string) { a.window.Synchronize(func() { a.status.SetText(text) }) }
@@ -114,7 +123,9 @@ func (a *App) addSelectedQueue(holding bool) {
 	if !holding {
 		name = "'" + name + "'"
 	} else if path, err := settingsPath(); err == nil {
-		_ = saveSettings(path, Settings{HoldingPlaylist: link})
+		s := loadSettings(path)
+		s.HoldingPlaylist = link
+		_ = saveSettings(path, s)
 	}
 	a.paste(pid, name, uris, ids)
 }
@@ -129,6 +140,10 @@ func (a *App) addManual() {
 }
 
 func (a *App) paste(pid, name string, uris, ids []string) {
+	if a.rotation.On {
+		a.stopRotation()
+		a.rotationStatus.SetText("OFF — stopped rotation so it cannot interrupt your paste.")
+	}
 	if a.busy {
 		return
 	}
@@ -210,6 +225,7 @@ func main() {
 					PushButton{AssignTo: &a.holdingButton, Text: "Paste selected queue to holding playlist", OnClicked: a.addHoldingQueue},
 					Label{Text: "After pasting, answer Yes to remove the tracks from your list, or No to keep them."},
 				}},
+				a.rotationTab(),
 				{Title: "Manual links", Layout: VBox{}, Children: []Widget{
 					Label{Text: "Spotify track links:"}, TextEdit{AssignTo: &a.manual, VScroll: true},
 					Label{Text: "Destination Spotify playlist link:"}, LineEdit{AssignTo: &a.playlist},
@@ -224,9 +240,16 @@ func main() {
 		return
 	}
 	if path, err := settingsPath(); err == nil {
-		a.holdingPlaylist.SetText(loadSettings(path).HoldingPlaylist)
+		s := loadSettings(path)
+		a.holdingPlaylist.SetText(s.HoldingPlaylist)
+		a.rotationText.SetText(s.RotationText)
+		if s.RotationMinutes > 0 {
+			a.rotationMinutes.SetValue(float64(s.RotationMinutes))
+		}
 	}
 	// Update only on opening, before a paste or confirmation can be interrupted.
 	go a.window.Synchronize(func() { a.checkForUpdate() })
+	a.runRotationTicker()
 	a.window.Run()
+	a.stopRotation()
 }

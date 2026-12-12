@@ -1,0 +1,61 @@
+package main
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestRotationThreeHoursAndOff(t *testing.T) {
+	items, err := parseRotation("Jam | https://open.spotify.com/playlist/1234567890123456789012\nNext | spotify:playlist:abcdefghijklmnopqrstuv", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rotationState{On: true, Items: items, Interval: 3 * time.Hour}
+	now := time.Unix(0, 0)
+	r.started(now)
+	if r.due(now.Add(3*time.Hour-time.Second)) || !r.due(now.Add(3*time.Hour)) {
+		t.Fatal("three hour boundary incorrect")
+	}
+	r.next()
+	if r.Index != 1 || r.due(now.Add(10*time.Hour)) {
+		t.Fatal("must wait for playback confirmation")
+	}
+	r.started(now)
+	r.stop()
+	if r.due(now.Add(10 * time.Hour)) {
+		t.Fatal("OFF did not stop switching")
+	}
+	r.next()
+	if r.Index != 0 {
+		t.Fatal("playlist order did not loop")
+	}
+}
+func TestRotationRuntimeIsExplicit(t *testing.T) {
+	items, err := parseRotation("Jam | spotify:playlist:1234567890123456789012 | 90", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rotationState{On: true, Items: items, Interval: 3 * time.Hour, RuntimeMode: true}
+	now := time.Unix(0, 0)
+	r.started(now)
+	if r.due(now.Add(89*time.Minute)) || !r.due(now.Add(90*time.Minute)) {
+		t.Fatal("entered runtime not used")
+	}
+	for _, text := range []string{"Jam | invalid", "Jam | spotify:playlist:1234567890123456789012", "Jam | spotify:playlist:1234567890123456789012 | 90oops"} {
+		if _, err := parseRotation(text, true); err == nil {
+			t.Fatal("accepted invalid runtime", text)
+		}
+	}
+}
+func TestRotationSettingsPreserveHoldingLink(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	s := Settings{HoldingPlaylist: "spotify:playlist:1234567890123456789012", RotationText: "Jam | spotify:playlist:1234567890123456789012", RotationMinutes: 180}
+	if err := saveSettings(path, s); err != nil {
+		t.Fatal(err)
+	}
+	got := loadSettings(path)
+	if got != s {
+		t.Fatalf("settings lost: %+v", got)
+	}
+}

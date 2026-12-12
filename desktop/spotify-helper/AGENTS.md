@@ -9,3 +9,6 @@
 - Stably move playlists with waiting tracks ahead of empty playlists on every queue load; this makes pending additions easy to find without reshuffling each group.
 - Check updates on opening from the fixed HTTPS site URL without curator credentials, verify bounded size/SHA-256 and Windows architecture, then swap via a detached helper with retries and rollback; this prevents interrupted pastes and locked-executable failures.
 - Bump version.txt for each desktop release and generate spotify-helper-update.json from the packaged executable; the manifest and binary must ship together.- Persist only non-secret settings (the holding playlist link) in the user config folder and never the desktop key; a Helper only playlist is labelled in the queue and refuses a direct paste, because its owner's Spotify account is the only one that can edit it.
+
+- Playback rotation is separate from submission queues, starts OFF on every launch, cancels pending playback work on OFF/paste/exit, and only starts a timer after a uniquely named playlist Play control is invoked or the user confirms playback; this prevents guessed media keys from pausing or resuming the wrong queue.
+- Store rotation links and timing alongside the holding link, preserving both on every settings write; timing is elapsed-time, not proof of full-playlist completion.

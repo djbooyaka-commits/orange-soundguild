@@ -45,9 +45,12 @@ func prioritizeWaitingPlaylists(playlists []Playlist) {
 	})
 }
 
-// Settings hold only the holding playlist link; the desktop key is never written to disk.
+// Settings hold only non-secret preferences; the desktop key is never written to disk.
 type Settings struct {
 	HoldingPlaylist string `json:"holding_playlist"`
+	RotationText    string `json:"rotation_text,omitempty"`
+	RotationMinutes int    `json:"rotation_minutes,omitempty"`
+	RotationRuntime bool   `json:"rotation_runtime,omitempty"`
 }
 
 func settingsPath() (string, error) {

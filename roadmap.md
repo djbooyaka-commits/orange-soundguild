@@ -57,3 +57,8 @@
 - [x] Streaming royalties: use actual subscription payment dates, preserve one payout per artist/month, and credit $27.94 in missed July-November payouts to four eligible artists.
 - [ ] Streaming royalties: Pioneer streams now count at half Superfan weight (Artist 4 / Superfan 2 / Pioneer 1) for future payouts; awaiting whether to reconcile earlier payouts before changing balances.
 - [x] Helper-only playlists: per-playlist switch (Curator and Stream Tracker) sends submissions straight to the Spotify Helper and skips old-song removal; Helper 1.2.4 asks Yes/No after a holding-playlist paste and clears confirmed tracks. Rule tests and download checks passed; the switch and Windows paste were not clicked through with a real account.
+
+- [x] Spotify Helper PC playlist playback rotator: API-free, saved playlist list, ON/OFF, three-hour default and guarded Play-button invocation; race-checked Go tests, Windows compilation and served 1.2.6 download/manifest verified.
+- [ ] PC rotator Windows/Spotify check: owner must test automatic Play-button detection, manual fallback, and OFF; Linux sandbox cannot run Spotify Windows.
+- [ ] Full-playlist switching: awaiting choice of entered runtime versus fixed timer; no reliable completion signal without Spotify API.
+- [ ] Phone playback rotator: deferred until the owner confirms the PC version is good.
