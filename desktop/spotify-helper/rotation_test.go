@@ -59,3 +59,16 @@ func TestRotationSettingsPreserveHoldingLink(t *testing.T) {
 		t.Fatalf("settings lost: %+v", got)
 	}
 }
+
+func TestRotationStartupMinutes(t *testing.T) {
+	for _, minutes := range []int{0, -1, 10081, 2147483647} {
+		if got := rotationMinutesValue(minutes); got != 180.0 {
+			t.Fatalf("invalid saved minutes %d produced %v, want 180", minutes, got)
+		}
+	}
+	for _, minutes := range []int{1, 180, 10080} {
+		if got := rotationMinutesValue(minutes); got != float64(minutes) {
+			t.Fatalf("valid saved minutes %d produced %v", minutes, got)
+		}
+	}
+}

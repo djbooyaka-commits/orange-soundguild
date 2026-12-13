@@ -170,3 +170,17 @@ func TestHoldingLinkIsRememberedAndHelperOnlyIsMarked(t *testing.T) {
 		t.Fatal("only a direct paste into a Helper only playlist may be blocked")
 	}
 }
+
+func TestInlinePasteConfirmation(t *testing.T) {
+	p := pasteConfirmation{Key: "original-key", IDs: []string{"submission-1", "submission-2"}}
+	if got := p.answer(false); len(got) != 0 || len(p.IDs) != 0 || p.Key != "" {
+		t.Fatal("No must clear the prompt without marking any tracks added")
+	}
+	p = pasteConfirmation{Key: "original-key", IDs: []string{"submission-1", "submission-2"}}
+	if got := p.answer(true); !reflect.DeepEqual(got, []string{"submission-1", "submission-2"}) || len(p.IDs) != 0 || p.Key != "" {
+		t.Fatal("saved Yes must clear the prompt and confirm only the pasted tracks")
+	}
+	if got := p.answer(true); len(got) != 0 {
+		t.Fatal("a repeated answer must not confirm tracks twice")
+	}
+}

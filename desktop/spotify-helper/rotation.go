@@ -69,3 +69,11 @@ func (r *rotationState) due(now time.Time) bool {
 	return r.On && !r.Deadline.IsZero() && !now.Before(r.Deadline)
 }
 func (r *rotationState) next() { r.Index = (r.Index + 1) % len(r.Items); r.Deadline = time.Time{} }
+
+// Walk number properties require float64, and saved values must fit the control range.
+func rotationMinutesValue(minutes int) float64 {
+	if minutes < 1 || minutes > 10080 {
+		return 180.0
+	}
+	return float64(minutes)
+}

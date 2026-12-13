@@ -62,3 +62,5 @@
 - [ ] PC rotator Windows/Spotify check: owner must test automatic Play-button detection, manual fallback, and OFF; Linux sandbox cannot run Spotify Windows.
 - [ ] Full-playlist switching: awaiting choice of entered runtime versus fixed timer; no reliable completion signal without Spotify API.
 - [ ] Phone playback rotator: deferred until the owner confirms the PC version is good.
+
+- [x] Spotify Helper 1.2.7: corrected number-control startup values and inline Yes/No confirmation; race-checked Go tests, Windows compilation, and matching executable/manifest verified. Actual startup and paste confirmation require owner testing on Windows.

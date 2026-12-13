@@ -12,3 +12,8 @@
 
 - Playback rotation is separate from submission queues, starts OFF on every launch, cancels pending playback work on OFF/paste/exit, and only starts a timer after a uniquely named playlist Play control is invoked or the user confirms playback; this prevents guessed media keys from pausing or resuming the wrong queue.
 - Store rotation links and timing alongside the holding link, preserving both on every settings write; timing is elapsed-time, not proof of full-playlist completion.
+
+- Show queue paste confirmation inline in the main Helper window, keep queue/key controls disabled until answered, and retain failed confirmations for retry; this prevents blocked Spotify views and accidental confirmation of a different queue.
+- Initialize Walk NumberEdit values as float64 and validate restored settings against its range; integer properties fall back to zero and can prevent startup.
+
+- Compile releases with -gcflags=all=-l and test with the same flag; limiting compiler inlining keeps the standalone executable within the repository size limit without changing its download or update contract.

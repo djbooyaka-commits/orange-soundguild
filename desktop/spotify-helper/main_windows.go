@@ -22,6 +22,10 @@ type App struct {
 	playlist                            *walk.LineEdit
 	holdingPlaylist                     *walk.LineEdit
 	holdingButton                       *walk.PushButton
+	confirmationPanel                   *walk.Composite
+	confirmationText                    *walk.Label
+	confirmationYes, confirmationNo     *walk.PushButton
+	pending                             pasteConfirmation
 	status                              *walk.Label
 	loadButton, addButton, manualButton *walk.PushButton
 	data                                []Playlist
@@ -43,6 +47,8 @@ func (a *App) setBusy(value bool) {
 	a.addButton.SetEnabled(!value)
 	a.manualButton.SetEnabled(!value)
 	a.holdingButton.SetEnabled(!value)
+	a.key.SetEnabled(!value)
+	a.list.SetEnabled(!value)
 }
 func (a *App) load() {
 	key := strings.TrimSpace(a.key.Text())
@@ -180,24 +186,46 @@ func (a *App) paste(pid, name string, uris, ids []string) {
 				a.status.SetText(fmt.Sprintf("Pasted %d track link(s). Check Spotify to confirm.", len(uris)))
 				return
 			}
-			answer := walk.MsgBox(a.window, "Confirm in Spotify", fmt.Sprintf("Did all %d tracks appear in %s?\n\nYes = they are in the playlist, mark them added on OSG and remove them from this list.\nNo = NOT added (for example, this Spotify account can't edit the playlist). They stay on your list.", len(uris), name), walk.MsgBoxYesNo|walk.MsgBoxIconQuestion)
-			if answer != walk.DlgCmdYes {
-				a.setBusy(false)
-				a.status.SetText("Not added - kept on your list. Switch to the Spotify account that owns this playlist and try again.")
+			a.pending = pasteConfirmation{Key: key, IDs: append([]string(nil), ids...)}
+			a.confirmationText.SetText(fmt.Sprintf("Did all %d tracks appear in %s?\r\nYes removes them from your OSG list. No keeps them waiting.", len(uris), name))
+			a.confirmationYes.SetEnabled(true)
+			a.confirmationNo.SetEnabled(true)
+			a.confirmationPanel.SetVisible(true)
+			a.status.SetText("Check Spotify, then answer Yes or No here in the Helper.")
+		})
+	}()
+}
+
+// The pending confirmation keeps its original key and IDs while queue controls are disabled.
+func (a *App) confirmPaste(yes bool) {
+	if len(a.pending.IDs) == 0 {
+		return
+	}
+	a.confirmationYes.SetEnabled(false)
+	a.confirmationNo.SetEnabled(false)
+	if !yes {
+		a.pending.answer(false)
+		a.confirmationPanel.SetVisible(false)
+		a.setBusy(false)
+		a.status.SetText("Not added — kept on your list. You can try again when ready.")
+		return
+	}
+	key, ids := a.pending.Key, append([]string(nil), a.pending.IDs...)
+	a.status.SetText("Saving your confirmation on OSG...")
+	go func() {
+		r, err := desktopAPI(key, "mark_added", ids)
+		a.window.Synchronize(func() {
+			if err != nil {
+				a.status.SetText("Tracks pasted, but OSG was not updated: " + err.Error() + ". Choose Yes to retry or No to keep them waiting.")
+				a.confirmationYes.SetEnabled(true)
+				a.confirmationNo.SetEnabled(true)
 				return
 			}
-			go func() {
-				r, err := desktopAPI(key, "mark_added", ids)
-				a.window.Synchronize(func() {
-					a.setBusy(false)
-					if err != nil {
-						a.status.SetText("Tracks pasted, but OSG was not updated: " + err.Error())
-						return
-					}
-					a.status.SetText(fmt.Sprintf("Marked %d track(s) added on OSG.", r.Updated))
-					a.load()
-				})
-			}()
+			a.pending.answer(true)
+			a.confirmationPanel.SetVisible(false)
+			a.setBusy(false)
+			a.status.SetText(fmt.Sprintf("Marked %d track(s) added on OSG.", r.Updated))
+			a.load()
 		})
 	}()
 }
@@ -232,6 +260,13 @@ func main() {
 					PushButton{AssignTo: &a.manualButton, Text: "Add links to playlist", OnClicked: a.addManual},
 				}},
 			}},
+			Composite{AssignTo: &a.confirmationPanel, Visible: false, Layout: VBox{}, Children: []Widget{
+				Label{AssignTo: &a.confirmationText, MinSize: Size{Height: 48}},
+				Composite{Layout: HBox{}, Children: []Widget{
+					PushButton{AssignTo: &a.confirmationYes, Text: "Yes — tracks appeared", OnClicked: func() { a.confirmPaste(true) }},
+					PushButton{AssignTo: &a.confirmationNo, Text: "No — keep waiting", OnClicked: func() { a.confirmPaste(false) }},
+				}},
+			}},
 			Label{AssignTo: &a.status, Text: "Copy your desktop key from orangesoundguild.com/curator to load your queue.", MinSize: Size{Height: 46}},
 		},
 	}).Create()
@@ -243,9 +278,7 @@ func main() {
 		s := loadSettings(path)
 		a.holdingPlaylist.SetText(s.HoldingPlaylist)
 		a.rotationText.SetText(s.RotationText)
-		if s.RotationMinutes > 0 {
-			a.rotationMinutes.SetValue(float64(s.RotationMinutes))
-		}
+		a.rotationMinutes.SetValue(rotationMinutesValue(s.RotationMinutes))
 	}
 	// Update only on opening, before a paste or confirmation can be interrupted.
 	go a.window.Synchronize(func() { a.checkForUpdate() })

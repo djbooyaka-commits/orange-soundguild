@@ -175,3 +175,19 @@ func pasteWhenSpotifyActive(active func() bool, sendKeys func() error) error {
 	}
 	return sendKeys()
 }
+
+// Confirmation is cleared only after No or a successfully saved Yes.
+type pasteConfirmation struct {
+	Key string
+	IDs []string
+}
+
+func (p *pasteConfirmation) answer(yes bool) []string {
+	var ids []string
+	if yes {
+		ids = append([]string(nil), p.IDs...)
+	}
+	p.Key = ""
+	p.IDs = nil
+	return ids
+}

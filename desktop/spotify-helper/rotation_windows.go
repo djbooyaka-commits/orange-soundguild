@@ -18,7 +18,7 @@ func (a *App) rotationTab() TabPage {
 	return TabPage{Title: "Playlist rotator", Layout: VBox{}, Children: []Widget{
 		Label{Text: "One playlist per line: exact playlist name | Spotify playlist link"},
 		TextEdit{AssignTo: &a.rotationText, VScroll: true},
-		Composite{Layout: HBox{}, Children: []Widget{Label{Text: "Switch every (minutes):"}, NumberEdit{AssignTo: &a.rotationMinutes, Value: 180, MinValue: 1, MaxValue: 10080, Decimals: 0}}},
+		Composite{Layout: HBox{}, Children: []Widget{Label{Text: "Switch every (minutes):"}, NumberEdit{AssignTo: &a.rotationMinutes, Value: rotationMinutesValue(180), MinValue: 1, MaxValue: 10080, Decimals: 0}}},
 		Label{Text: "Timer mode does not detect playlist completion. Keep Spotify repeat and autoplay off. Pauses do not pause this timer."},
 		PushButton{AssignTo: &a.rotationToggle, Text: "Rotator OFF — turn ON", OnClicked: a.toggleRotation},
 		PushButton{AssignTo: &a.rotationConfirm, Text: "I have started this playlist — start its timer", Enabled: false, OnClicked: a.confirmRotation},
