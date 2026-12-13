@@ -34,6 +34,7 @@ type App struct {
 	rotationText                        *walk.TextEdit
 	rotationMinutes                     *walk.NumberEdit
 	rotationToggle                      *walk.PushButton
+	rotationStop                        *walk.PushButton
 	rotationConfirm                     *walk.PushButton
 	rotationStatus                      *walk.Label
 	rotationCancel                      context.CancelFunc

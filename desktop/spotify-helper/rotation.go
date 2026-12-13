@@ -19,14 +19,29 @@ func parseRotation(text string, runtimeMode bool) ([]RotationPlaylist, error) {
 			continue
 		}
 		parts := strings.Split(line, "|")
-		if len(parts) < 2 || len(parts) > 3 || strings.TrimSpace(parts[0]) == "" {
-			return nil, fmt.Errorf("Line %d: enter Playlist name | Spotify playlist link", i+1)
+		if len(parts) > 3 {
+			return nil, fmt.Errorf("Line %d: paste one Spotify playlist link per line", i+1)
 		}
-		match := playlistPattern.FindStringSubmatch(strings.TrimSpace(parts[1]))
+		link := strings.TrimSpace(parts[0])
+		name := ""
+		if len(parts) >= 2 {
+			name = link
+			link = strings.TrimSpace(parts[1])
+		} else {
+			// Accept a name followed by a link as well as a bare link.
+			for _, prefix := range []string{"https://open.spotify.com/", "http://open.spotify.com/", "open.spotify.com/", "spotify:playlist:"} {
+				if at := strings.Index(link, prefix); at >= 0 {
+					name = strings.TrimSpace(link[:at])
+					link = link[at:]
+					break
+				}
+			}
+		}
+		match := playlistPattern.FindStringSubmatch(link)
 		if match == nil {
-			return nil, fmt.Errorf("Line %d: invalid Spotify playlist link", i+1)
+			return nil, fmt.Errorf("Line %d: copy a playlist link from Spotify and paste it here", i+1)
 		}
-		p := RotationPlaylist{Name: strings.TrimSpace(parts[0]), ID: match[1]}
+		p := RotationPlaylist{Name: name, ID: match[1]}
 		if runtimeMode {
 			if len(parts) != 3 {
 				return nil, fmt.Errorf("Line %d: add | running time in minutes", i+1)
@@ -46,6 +61,13 @@ func parseRotation(text string, runtimeMode bool) ([]RotationPlaylist, error) {
 		return nil, fmt.Errorf("Enter at least one playlist")
 	}
 	return result, nil
+}
+
+func rotationPlaylistLabel(p RotationPlaylist, index int) string {
+	if p.Name != "" {
+		return p.Name
+	}
+	return fmt.Sprintf("Playlist %d", index+1)
 }
 
 type rotationState struct {

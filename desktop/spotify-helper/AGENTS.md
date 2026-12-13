@@ -17,3 +17,4 @@
 - Initialize Walk NumberEdit values as float64 and validate restored settings against its range; integer properties fall back to zero and can prevent startup.
 
 - Compile releases with -gcflags=all=-l and test with the same flag; limiting compiler inlining keeps the standalone executable within the repository size limit without changing its download or update contract.
+- Accept bare links and optional names in playback rotation, with separate Start/Stop controls; unnamed playlists require explicit playback confirmation rather than guessing which Play button to invoke.

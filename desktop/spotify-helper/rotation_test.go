@@ -72,3 +72,29 @@ func TestRotationStartupMinutes(t *testing.T) {
 		}
 	}
 }
+
+func TestRotationSimplePlaylistEntry(t *testing.T) {
+	const id = "1234567890123456789012"
+	for _, text := range []string{"https://open.spotify.com/playlist/" + id + "?si=test", "spotify:playlist:" + id} {
+		items, err := parseRotation(text, false)
+		if err != nil || len(items) != 1 {
+			t.Fatalf("plain link rejected: %q, %v", text, err)
+		}
+		if items[0].ID != id || items[0].Name != "" || rotationPlaylistLabel(items[0], 0) != "Playlist 1" {
+			t.Fatalf("plain link must not guess a Spotify Play name: %+v", items[0])
+		}
+	}
+	for _, text := range []string{"The Mary Go-Round https://open.spotify.com/playlist/" + id, "The Mary Go-Round | spotify:playlist:" + id} {
+		items, err := parseRotation(text, false)
+		if err != nil || items[0].Name != "The Mary Go-Round" || items[0].ID != id {
+			t.Fatalf("optional name rejected: %q, %v", text, err)
+		}
+	}
+	items, err := parseRotation("\nhttps://open.spotify.com/playlist/"+id+"\r\nspotify:playlist:abcdefghijklmnopqrstuv\n", false)
+	if err != nil || len(items) != 2 || rotationPlaylistLabel(items[1], 1) != "Playlist 2" {
+		t.Fatalf("multiple plain links rejected: %+v, %v", items, err)
+	}
+	if _, err := parseRotation("https://open.spotify.com/track/"+id, false); err == nil {
+		t.Fatal("track link accepted as playlist")
+	}
+}

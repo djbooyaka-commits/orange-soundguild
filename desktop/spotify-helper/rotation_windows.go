@@ -16,13 +16,19 @@ import (
 
 func (a *App) rotationTab() TabPage {
 	return TabPage{Title: "Playlist rotator", Layout: VBox{}, Children: []Widget{
-		Label{Text: "One playlist per line: exact playlist name | Spotify playlist link"},
+		Label{Text: "1. Paste your Spotify playlist links below, one per line. Names are optional."},
 		TextEdit{AssignTo: &a.rotationText, VScroll: true},
 		Composite{Layout: HBox{}, Children: []Widget{Label{Text: "Switch every (minutes):"}, NumberEdit{AssignTo: &a.rotationMinutes, Value: rotationMinutesValue(180), MinValue: 1, MaxValue: 10080, Decimals: 0}}},
 		Label{Text: "Timer mode does not detect playlist completion. Keep Spotify repeat and autoplay off. Pauses do not pause this timer."},
-		PushButton{AssignTo: &a.rotationToggle, Text: "Rotator OFF — turn ON", OnClicked: a.toggleRotation},
-		PushButton{AssignTo: &a.rotationConfirm, Text: "I have started this playlist — start its timer", Enabled: false, OnClicked: a.confirmRotation},
-		Label{AssignTo: &a.rotationStatus, Text: "OFF. Settings are saved when turned on. OFF stops future switches, not the music. No Spotify API."},
+		Composite{Layout: HBox{}, Children: []Widget{
+			PushButton{AssignTo: &a.rotationToggle, Text: "Start rotation", OnClicked: a.startRotation},
+			PushButton{AssignTo: &a.rotationStop, Text: "Stop rotation", Enabled: false, OnClicked: func() {
+				a.stopRotation()
+				a.rotationStatus.SetText("Stopped. No more playlist switches. Spotify keeps playing.")
+			}},
+		}},
+		PushButton{AssignTo: &a.rotationConfirm, Text: "Music is playing — start countdown", Visible: false, Enabled: false, OnClicked: a.confirmRotation},
+		Label{AssignTo: &a.rotationStatus, Text: "Stopped. Paste links, then click Start rotation. 180 minutes = 3 hours. Keep this Helper open."},
 	}}
 }
 func (a *App) stopRotation() {
@@ -33,16 +39,16 @@ func (a *App) stopRotation() {
 	}
 	a.rotation.stop()
 	if a.rotationToggle != nil {
-		a.rotationToggle.SetText("Rotator OFF — turn ON")
+		a.rotationToggle.SetEnabled(true)
+		a.rotationStop.SetEnabled(false)
 		a.rotationConfirm.SetEnabled(false)
+		a.rotationConfirm.SetVisible(false)
 		a.rotationText.SetEnabled(true)
 		a.rotationMinutes.SetEnabled(true)
 	}
 }
-func (a *App) toggleRotation() {
+func (a *App) startRotation() {
 	if a.rotation.On {
-		a.stopRotation()
-		a.rotationStatus.SetText("OFF — no further playlist switches. Spotify keeps playing.")
 		return
 	}
 	if a.busy {
@@ -67,7 +73,8 @@ func (a *App) toggleRotation() {
 		return
 	}
 	a.rotation = rotationState{On: true, Items: items, Interval: time.Duration(a.rotationMinutes.Value()) * time.Minute}
-	a.rotationToggle.SetText("Rotator ON — turn OFF")
+	a.rotationToggle.SetEnabled(false)
+	a.rotationStop.SetEnabled(true)
 	a.rotationText.SetEnabled(false)
 	a.rotationMinutes.SetEnabled(false)
 	a.openRotationPlaylist()
@@ -83,6 +90,7 @@ func (a *App) confirmRotation() {
 	}
 	a.rotation.started(time.Now())
 	a.rotationConfirm.SetEnabled(false)
+	a.rotationConfirm.SetVisible(false)
 	a.showRotationCountdown()
 }
 func (a *App) showRotationCountdown() {
@@ -93,18 +101,26 @@ func (a *App) showRotationCountdown() {
 	if left < 0 {
 		left = 0
 	}
-	a.rotationStatus.SetText(fmt.Sprintf("ON — %s. Next playlist in %s (elapsed-time timer).", a.rotation.Items[a.rotation.Index].Name, left))
+	a.rotationStatus.SetText(fmt.Sprintf("Running — %s (%d of %d). Next switch in %s.", rotationPlaylistLabel(a.rotation.Items[a.rotation.Index], a.rotation.Index), a.rotation.Index+1, len(a.rotation.Items), left))
 }
 func (a *App) openRotationPlaylist() {
 	if !a.rotation.On {
 		return
 	}
 	p := a.rotation.Items[a.rotation.Index]
+	label := rotationPlaylistLabel(p, a.rotation.Index)
 	a.rotationConfirm.SetEnabled(false)
-	a.rotationStatus.SetText("Opening " + p.Name + ". Looking for its playlist Play button...")
+	a.rotationConfirm.SetVisible(false)
+	a.rotationStatus.SetText("Opening " + label + " in Spotify...")
 	if !win.ShellExecute(a.window.Handle(), syscall.StringToUTF16Ptr("open"), syscall.StringToUTF16Ptr("spotify:playlist:"+p.ID), nil, nil, win.SW_SHOWNORMAL) {
 		a.stopRotation()
 		a.rotationStatus.SetText("OFF — install and open Spotify desktop first.")
+		return
+	}
+	if p.Name == "" {
+		a.rotationConfirm.SetVisible(true)
+		a.rotationConfirm.SetEnabled(true)
+		a.rotationStatus.SetText("Waiting for music: click Play in the opened Spotify playlist, then click 'Music is playing — start countdown'.")
 		return
 	}
 	a.rotationGeneration++
@@ -120,6 +136,7 @@ func (a *App) openRotationPlaylist() {
 			}
 			a.rotationCancel = nil
 			if err != nil {
+				a.rotationConfirm.SetVisible(true)
 				a.rotationConfirm.SetEnabled(true)
 				a.rotationStatus.SetText("Waiting — click Play on '" + p.Name + "' in Spotify, then confirm here. Automatic Play was unavailable; no timer is running.")
 				return

@@ -60,7 +60,8 @@
 
 - [x] Spotify Helper PC playlist playback rotator: API-free, saved playlist list, ON/OFF, three-hour default and guarded Play-button invocation; race-checked Go tests, Windows compilation and served 1.2.6 download/manifest verified.
 - [ ] PC rotator Windows/Spotify check: owner must test automatic Play-button detection, manual fallback, and OFF; Linux sandbox cannot run Spotify Windows.
-- [ ] Full-playlist switching: awaiting choice of entered runtime versus fixed timer; no reliable completion signal without Spotify API.
+- [ ] Full-playlist switching: deferred by the owner in favor of the three-hour timer; no reliable completion signal without Spotify API.
 - [ ] Phone playback rotator: deferred until the owner confirms the PC version is good.
 
 - [x] Spotify Helper 1.2.7: corrected number-control startup values and inline Yes/No confirmation; race-checked Go tests, Windows compilation, and matching executable/manifest verified. Actual startup and paste confirmation require owner testing on Windows.
+- [x] Spotify Helper 1.2.8: plain links or optional names, separate Start/Stop controls and visible countdown; Go race tests and Windows packaging passed. Actual Spotify playback and Windows controls need owner testing.
