@@ -98,3 +98,45 @@ func TestRotationSimplePlaylistEntry(t *testing.T) {
 		t.Fatal("track link accepted as playlist")
 	}
 }
+
+func TestRotationRetriesPlayWithoutAClick(t *testing.T) {
+	items, err := parseRotation("spotify:playlist:1234567890123456789012\nspotify:playlist:abcdefghijklmnopqrstuv", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rotationState{On: true, Items: items, Interval: 3 * time.Hour}
+	now := time.Unix(0, 0)
+	if r.retryDue(now.Add(time.Hour)) {
+		t.Fatal("retry scheduled before any failure")
+	}
+	r.failed(now)
+	if r.retryDue(now.Add(59*time.Second)) || !r.retryDue(now.Add(time.Minute)) {
+		t.Fatal("first retry must come after one minute")
+	}
+	for i := 0; i < 5; i++ {
+		r.failed(now)
+	}
+	if r.retryDue(now.Add(9*time.Minute)) || !r.retryDue(now.Add(10*time.Minute)) {
+		t.Fatal("later retries must slow to ten minutes")
+	}
+	r.started(now)
+	if r.retryDue(now.Add(time.Hour)) || r.Attempts != 0 {
+		t.Fatal("playing playlist must not be reopened")
+	}
+	r.failed(now)
+	r.stop()
+	if r.retryDue(now.Add(time.Hour)) {
+		t.Fatal("Stop must cancel retries")
+	}
+}
+
+func TestPlaylistNameFromEmbed(t *testing.T) {
+	if got := playlistNameFromEmbed([]byte(`{"title":" That's My Jam ","html":"x"}`)); got != "That's My Jam" {
+		t.Fatalf("name = %q", got)
+	}
+	for _, body := range []string{"", "not json", `{"title":""}`, `{"title":"a\nb"}`} {
+		if got := playlistNameFromEmbed([]byte(body)); got != "" {
+			t.Fatalf("accepted %q as %q", body, got)
+		}
+	}
+}

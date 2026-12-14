@@ -18,6 +18,7 @@ import { RoomLastfmAccount } from "@/components/RoomLastfmAccount";
 import { roomUsesDefaultLastfm } from "@/lib/api/lastfm-room-account";
 import { BetaRoomPlaylists } from "@/components/BetaRoomPlaylists";
 import { BetaPlaylistRoom } from "@/components/BetaPlaylistRoom";
+import { WebTrackerCard } from "@/components/WebTrackerCard";
 import { BetaRoomInvite } from "@/components/BetaRoomInvite";
 import { BetaRoomSubmissions } from "@/components/BetaRoomSubmissions";
 import { RoomChat } from "@/components/RoomChat";
@@ -322,6 +323,9 @@ function BetaRoomDetail() {
             </div>
           </section>
 
+          {playlists.some((p) => (p.platform ?? "spotify") === "spotify" && !p.spotifyPlaylistId.startsWith("ext-")) && (
+            <WebTrackerCard />
+          )}
           {/* YouTube, Tidal and Apple Music rooms never use the default account. */}
           {roomUsesDefaultLastfm(playlists.map((p) => p.platform)) && <LastfmConnectCard />}
           <RoomLastfmAccount

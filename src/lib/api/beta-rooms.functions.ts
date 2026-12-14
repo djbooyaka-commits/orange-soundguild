@@ -329,12 +329,30 @@ export const syncBetaRoom = createServerFn({ method: "POST" })
     let matched = 0;
     let maxPlayedAt: number | null = null;
 
+    // Plays the browser tracker already counted start up to 15 minutes before
+    // Spotify's finish time for the same song; counting both would double them.
+    const { data: trackerRows } = await supabaseAdmin
+      .from("beta_stream_points")
+      .select("spotify_track_id, played_at")
+      .eq("room_id", data.roomId)
+      .eq("user_id", context.userId)
+      .eq("source", "web_extension")
+      .gte("played_at", new Date(after - 15 * 60 * 1000).toISOString())
+      .limit(1000);
+    const trackerStarts = new Map<string, number[]>();
+    for (const r of trackerRows ?? []) {
+      const list = trackerStarts.get(r.spotify_track_id) ?? [];
+      list.push(new Date(r.played_at).getTime());
+      trackerStarts.set(r.spotify_track_id, list);
+    }
+
     for (const item of items) {
       const playedAtMs = new Date(item.played_at).getTime();
       maxPlayedAt = Math.max(maxPlayedAt ?? 0, playedAtMs);
       const track = item.track;
       if (!track?.id || !watched.has(track.id)) continue;
       matched++;
+      if ((trackerStarts.get(track.id) ?? []).some((start) => playedAtMs >= start && playedAtMs - start <= 15 * 60 * 1000)) continue;
       const { error: insErr } = await supabaseAdmin.from("beta_stream_points").insert({
         room_id: data.roomId,
         user_id: context.userId,

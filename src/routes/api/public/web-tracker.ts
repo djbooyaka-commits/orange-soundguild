@@ -1,0 +1,56 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+
+// Used by the OSG Web Player Tracker browser extension. Every call carries a signed
+// member key; it can only report that member's own listening and returns no private data.
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+const Body = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("hello"), key: z.string().min(20).max(400) }),
+  z.object({
+    action: z.literal("start"),
+    key: z.string().min(20).max(400),
+    title: z.string().trim().min(1).max(300),
+    artist: z.string().trim().max(300).default(""),
+    trackId: z.string().regex(/^[A-Za-z0-9]{22}$/).nullish(),
+    durationMs: z.number().int().min(0).max(4 * 60 * 60 * 1000).nullish(),
+  }),
+  z.object({ action: z.literal("complete"), key: z.string().min(20).max(400), ticket: z.string().min(20).max(600) }),
+]);
+
+export const Route = createFileRoute("/api/public/web-tracker")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const parsed = Body.safeParse(await request.json().catch(() => null));
+        if (!parsed.success) return json({ error: "Bad request" }, 400);
+        const tracker = await import("@/lib/api/web-tracker.server");
+        const userId = tracker.verifyTrackerKey(parsed.data.key);
+        if (!userId) return json({ error: "Tracker is not connected. Press Connect on your room page." }, 401);
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        try {
+          const d = parsed.data;
+          if (d.action === "hello") {
+            const { data: profile } = await supabaseAdmin.from("profiles").select("username").eq("id", userId).maybeSingle();
+            return json({ ok: true, username: profile?.username ?? null });
+          }
+          if (d.action === "start") {
+            return json(
+              await tracker.startTrackerPlay(supabaseAdmin, userId, {
+                title: d.title,
+                artist: d.artist,
+                trackId: d.trackId ?? null,
+                durationMs: d.durationMs ?? null,
+              }),
+            );
+          }
+          return json(await tracker.completeTrackerPlay(supabaseAdmin, userId, d.ticket));
+        } catch (error) {
+          console.error("web-tracker failed", error);
+          return json({ error: "Could not record the play" }, 500);
+        }
+      },
+    },
+  },
+});

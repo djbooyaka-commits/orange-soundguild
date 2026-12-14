@@ -48,6 +48,7 @@ import { Route as TTrackIdRouteImport } from './routes/t.$trackId'
 import { Route as UHandleRouteImport } from './routes/u.$handle'
 import { Route as AlbumHandleAlbumRouteImport } from './routes/album.$handle.$album'
 import { Route as ApiPublicCuratorDesktopRouteImport } from './routes/api/public/curator-desktop'
+import { Route as ApiPublicWebTrackerRouteImport } from './routes/api/public/web-tracker'
 import { Route as ApiPublicHooksCleanupChatLinksRouteImport } from './routes/api/public/hooks/cleanup-chat-links'
 import { Route as ApiPublicHooksCleanupChatMediaRouteImport } from './routes/api/public/hooks/cleanup-chat-media'
 import { Route as ApiPublicHooksSyncActiveSpotifyRouteImport } from './routes/api/public/hooks/sync-active-spotify'
@@ -252,6 +253,11 @@ const ApiPublicCuratorDesktopRoute = ApiPublicCuratorDesktopRouteImport.update({
   path: '/api/public/curator-desktop',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicWebTrackerRoute = ApiPublicWebTrackerRouteImport.update({
+  id: '/api/public/web-tracker',
+  path: '/api/public/web-tracker',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicHooksCleanupChatLinksRoute =
   ApiPublicHooksCleanupChatLinksRouteImport.update({
     id: '/api/public/hooks/cleanup-chat-links',
@@ -338,6 +344,7 @@ export interface FileRoutesByFullPath {
   '/playlist/': typeof PlaylistIndexRoute
   '/album/$handle/$album': typeof AlbumHandleAlbumRoute
   '/api/public/curator-desktop': typeof ApiPublicCuratorDesktopRoute
+  '/api/public/web-tracker': typeof ApiPublicWebTrackerRoute
   '/api/public/hooks/cleanup-chat-links': typeof ApiPublicHooksCleanupChatLinksRoute
   '/api/public/hooks/cleanup-chat-media': typeof ApiPublicHooksCleanupChatMediaRoute
   '/api/public/hooks/sync-active-spotify': typeof ApiPublicHooksSyncActiveSpotifyRoute
@@ -387,6 +394,7 @@ export interface FileRoutesByTo {
   '/playlist': typeof PlaylistIndexRoute
   '/album/$handle/$album': typeof AlbumHandleAlbumRoute
   '/api/public/curator-desktop': typeof ApiPublicCuratorDesktopRoute
+  '/api/public/web-tracker': typeof ApiPublicWebTrackerRoute
   '/api/public/hooks/cleanup-chat-links': typeof ApiPublicHooksCleanupChatLinksRoute
   '/api/public/hooks/cleanup-chat-media': typeof ApiPublicHooksCleanupChatMediaRoute
   '/api/public/hooks/sync-active-spotify': typeof ApiPublicHooksSyncActiveSpotifyRoute
@@ -437,6 +445,7 @@ export interface FileRoutesById {
   '/playlist/': typeof PlaylistIndexRoute
   '/album/$handle/$album': typeof AlbumHandleAlbumRoute
   '/api/public/curator-desktop': typeof ApiPublicCuratorDesktopRoute
+  '/api/public/web-tracker': typeof ApiPublicWebTrackerRoute
   '/api/public/hooks/cleanup-chat-links': typeof ApiPublicHooksCleanupChatLinksRoute
   '/api/public/hooks/cleanup-chat-media': typeof ApiPublicHooksCleanupChatMediaRoute
   '/api/public/hooks/sync-active-spotify': typeof ApiPublicHooksSyncActiveSpotifyRoute
@@ -488,6 +497,7 @@ export interface FileRouteTypes {
     | '/playlist/'
     | '/album/$handle/$album'
     | '/api/public/curator-desktop'
+    | '/api/public/web-tracker'
     | '/api/public/hooks/cleanup-chat-links'
     | '/api/public/hooks/cleanup-chat-media'
     | '/api/public/hooks/sync-active-spotify'
@@ -537,6 +547,7 @@ export interface FileRouteTypes {
     | '/playlist'
     | '/album/$handle/$album'
     | '/api/public/curator-desktop'
+    | '/api/public/web-tracker'
     | '/api/public/hooks/cleanup-chat-links'
     | '/api/public/hooks/cleanup-chat-media'
     | '/api/public/hooks/sync-active-spotify'
@@ -586,6 +597,7 @@ export interface FileRouteTypes {
     | '/playlist/'
     | '/album/$handle/$album'
     | '/api/public/curator-desktop'
+    | '/api/public/web-tracker'
     | '/api/public/hooks/cleanup-chat-links'
     | '/api/public/hooks/cleanup-chat-media'
     | '/api/public/hooks/sync-active-spotify'
@@ -635,6 +647,7 @@ export interface RootRouteChildren {
   PlaylistIndexRoute: typeof PlaylistIndexRoute
   AlbumHandleAlbumRoute: typeof AlbumHandleAlbumRoute
   ApiPublicCuratorDesktopRoute: typeof ApiPublicCuratorDesktopRoute
+  ApiPublicWebTrackerRoute: typeof ApiPublicWebTrackerRoute
   ApiPublicHooksCleanupChatLinksRoute: typeof ApiPublicHooksCleanupChatLinksRoute
   ApiPublicHooksCleanupChatMediaRoute: typeof ApiPublicHooksCleanupChatMediaRoute
   ApiPublicHooksSyncActiveSpotifyRoute: typeof ApiPublicHooksSyncActiveSpotifyRoute
@@ -920,6 +933,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicCuratorDesktopRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/web-tracker': {
+      id: '/api/public/web-tracker'
+      path: '/api/public/web-tracker'
+      fullPath: '/api/public/web-tracker'
+      preLoaderRoute: typeof ApiPublicWebTrackerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/cleanup-chat-links': {
       id: '/api/public/hooks/cleanup-chat-links'
       path: '/api/public/hooks/cleanup-chat-links'
@@ -1029,6 +1049,7 @@ const rootRouteChildren: RootRouteChildren = {
   PlaylistIndexRoute: PlaylistIndexRoute,
   AlbumHandleAlbumRoute: AlbumHandleAlbumRoute,
   ApiPublicCuratorDesktopRoute: ApiPublicCuratorDesktopRoute,
+  ApiPublicWebTrackerRoute: ApiPublicWebTrackerRoute,
   ApiPublicHooksCleanupChatLinksRoute: ApiPublicHooksCleanupChatLinksRoute,
   ApiPublicHooksCleanupChatMediaRoute: ApiPublicHooksCleanupChatMediaRoute,
   ApiPublicHooksSyncActiveSpotifyRoute: ApiPublicHooksSyncActiveSpotifyRoute,

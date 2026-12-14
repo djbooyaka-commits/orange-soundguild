@@ -10,11 +10,12 @@
 - Check updates on opening from the fixed HTTPS site URL without curator credentials, verify bounded size/SHA-256 and Windows architecture, then swap via a detached helper with retries and rollback; this prevents interrupted pastes and locked-executable failures.
 - Bump version.txt for each desktop release and generate spotify-helper-update.json from the packaged executable; the manifest and binary must ship together.- Persist only non-secret settings (the holding playlist link) in the user config folder and never the desktop key; a Helper only playlist is labelled in the queue and refuses a direct paste, because its owner's Spotify account is the only one that can edit it.
 
-- Playback rotation is separate from submission queues, starts OFF on every launch, cancels pending playback work on OFF/paste/exit, and only starts a timer after a uniquely named playlist Play control is invoked or the user confirms playback; this prevents guessed media keys from pausing or resuming the wrong queue.
+- Playback rotation is separate from submission queues, starts OFF on every launch, cancels pending playback work on OFF/paste/exit, and only starts a timer after the named playlist's own Play control is invoked in a verified Spotify.exe window (or it already reads Pause) or the user confirms playback; never send Space or media keys, because they can pause music or resume the previous playlist.
 - Store rotation links and timing alongside the holding link, preserving both on every settings write; timing is elapsed-time, not proof of full-playlist completion.
 
 - Show queue paste confirmation inline in the main Helper window, keep queue/key controls disabled until answered, and retain failed confirmations for retry; this prevents blocked Spotify views and accidental confirmation of a different queue.
 - Initialize Walk NumberEdit values as float64 and validate restored settings against its range; integer properties fall back to zero and can prevent startup.
 
 - Compile releases with -gcflags=all=-l and test with the same flag; limiting compiler inlining keeps the standalone executable within the repository size limit without changing its download or update contract.
-- Accept bare links and optional names in playback rotation, with separate Start/Stop controls; unnamed playlists require explicit playback confirmation rather than guessing which Play button to invoke.
+- Accept bare links and optional names in playback rotation, with separate Start/Stop controls; a bare link's name comes from Spotify's public embed description (no key, no Web API), and a failed automatic Play retries by itself on a backoff while the manual confirmation stays available, so rotation continues unattended.
+- Run the Play-button PowerShell through -EncodedCommand; quotes in an inline -Command script are mangled by the Windows command line.

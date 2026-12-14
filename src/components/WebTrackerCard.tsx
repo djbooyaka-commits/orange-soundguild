@@ -1,0 +1,130 @@
+import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { CheckCircle2, Download, ExternalLink, Loader2, Puzzle } from "lucide-react";
+import { toast } from "sonner";
+import { createWebTrackerKey } from "@/lib/api/web-tracker.functions";
+import { Button } from "@/components/ui/button";
+
+type ExtensionStatus = { connected: boolean; username: string | null };
+
+/**
+ * One-click link between this account and the OSG Web Player Tracker browser extension.
+ * The extension answers on this page, so the card always shows the member's next step.
+ */
+export function WebTrackerCard() {
+  const makeKey = useServerFn(createWebTrackerKey);
+  const [status, setStatus] = useState<ExtensionStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [showSteps, setShowSteps] = useState(false);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      const d = event.data as { source?: string; type?: string; connected?: boolean; username?: string | null; message?: string } | null;
+      if (!d || d.source !== "osg-tracker-ext") return;
+      if (d.type === "status") {
+        setStatus({ connected: d.connected === true, username: d.username ?? null });
+        setBusy(false);
+      }
+      if (d.type === "error") toast.error(d.message ?? "Could not connect the tracker");
+    };
+    window.addEventListener("message", onMessage);
+    const ping = () => window.postMessage({ source: "osg-site", type: "ping" }, window.location.origin);
+    ping();
+    // The extension may finish loading after this card appears, or be installed in another tab.
+    const timer = window.setInterval(ping, 3000);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const connect = async () => {
+    setBusy(true);
+    try {
+      const { key } = await makeKey();
+      window.postMessage({ source: "osg-site", type: "connect", key }, window.location.origin);
+      window.setTimeout(() => setBusy(false), 8000);
+    } catch (e) {
+      setBusy(false);
+      toast.error(e instanceof Error ? e.message : "Could not connect the tracker");
+    }
+  };
+  const disconnect = () => window.postMessage({ source: "osg-site", type: "disconnect" }, window.location.origin);
+
+  return (
+    <section className="rounded-xl border border-border bg-card p-5">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
+        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <Puzzle className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="font-semibold">Web Player Tracker — no Last.fm needed</h2>
+          <p className="text-sm text-muted-foreground">
+            A small add-on for Chrome, Edge, Brave or Opera. It counts the songs you play on the Spotify web player toward
+            this room's Spotify playlists. No Start or Stop button to remember.
+          </p>
+        </div>
+      </div>
+
+      {status?.connected ? (
+        <div className="mt-4 space-y-3">
+          <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+            Connected{status.username ? ` as @${status.username}` : ""}. Just play a room playlist on the Spotify web player.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm">
+              <a href="https://open.spotify.com/" target="_blank" rel="noreferrer">
+                <ExternalLink /> Open Spotify web player
+              </a>
+            </Button>
+            <Button size="sm" variant="outline" onClick={disconnect}>
+              Disconnect this browser
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            A song counts after about half of it has played. Keep the Spotify tab open while you listen. If you also use
+            Start tracking with Last.fm, Last.fm counts those plays instead, so nothing is counted twice.
+          </p>
+        </div>
+      ) : status ? (
+        <div className="mt-4 space-y-2">
+          <p className="text-sm text-foreground">The tracker is installed. One click links it to your account.</p>
+          <Button onClick={connect} disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" /> : <Puzzle />} Connect tracker
+          </Button>
+        </div>
+      ) : (
+        <div className="mt-4 space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm">
+              <a href="/downloads/osg-web-tracker.zip" download="osg-web-tracker.zip">
+                <Download /> Download the tracker
+              </a>
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setShowSteps((v) => !v)}>
+              {showSteps ? "Hide steps" : "How to install (2 minutes)"}
+            </Button>
+          </div>
+          {showSteps && (
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+              <li>Download the tracker, then right-click the file and choose <strong>Extract all</strong>.</li>
+              <li>
+                In your browser's address bar type <code className="rounded bg-muted px-1">chrome://extensions</code> and press Enter
+                (Edge: <code className="rounded bg-muted px-1">edge://extensions</code>).
+              </li>
+              <li>Switch on <strong>Developer mode</strong> (top right in Chrome, left side in Edge).</li>
+              <li>Click <strong>Load unpacked</strong> and pick the extracted <strong>osg-web-tracker</strong> folder.</li>
+              <li>Come back to this page. A <strong>Connect tracker</strong> button appears here — click it once.</li>
+            </ol>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Works on Windows, Mac and Chromebook. It reads only the song showing in the Spotify web player — never your
+            password or other tabs.
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}

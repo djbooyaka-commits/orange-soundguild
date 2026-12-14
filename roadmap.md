@@ -59,9 +59,16 @@
 - [x] Helper-only playlists: per-playlist switch (Curator and Stream Tracker) sends submissions straight to the Spotify Helper and skips old-song removal; Helper 1.2.4 asks Yes/No after a holding-playlist paste and clears confirmed tracks. Rule tests and download checks passed; the switch and Windows paste were not clicked through with a real account.
 
 - [x] Spotify Helper PC playlist playback rotator: API-free, saved playlist list, ON/OFF, three-hour default and guarded Play-button invocation; race-checked Go tests, Windows compilation and served 1.2.6 download/manifest verified.
-- [ ] PC rotator Windows/Spotify check: owner must test automatic Play-button detection, manual fallback, and OFF; Linux sandbox cannot run Spotify Windows.
+- [ ] PC rotator Windows/Spotify check: owner must test 1.2.9 hands-free Play on each switch, automatic retry, and Stop; Linux sandbox cannot run Spotify Windows.
 - [ ] Full-playlist switching: deferred by the owner in favor of the three-hour timer; no reliable completion signal without Spotify API.
 - [ ] Phone playback rotator: deferred until the owner confirms the PC version is good.
 
 - [x] Spotify Helper 1.2.7: corrected number-control startup values and inline Yes/No confirmation; race-checked Go tests, Windows compilation, and matching executable/manifest verified. Actual startup and paste confirmation require owner testing on Windows.
 - [x] Spotify Helper 1.2.8: plain links or optional names, separate Start/Stop controls and visible countdown; Go race tests and Windows packaging passed. Actual Spotify playback and Windows controls need owner testing.
+
+- [x] Spotify Helper 1.2.9: hands-free rotation — playlist names looked up from plain links, Play pressed automatically on every switch, automatic retry when Play cannot be pressed; Go race tests, script syntax check and Windows packaging passed.
+- [x] Web Player Tracker browser extension: one-click Connect on the room page, server-ticketed plays for Spotify room playlists, download zip; rule tests, live endpoint checks and an extension run against a stand-in Spotify page passed with no points written.
+- [ ] Web Player Tracker real-world check: owner must install it, press Connect in a room and play a room song on open.spotify.com; the real Spotify page could not be opened signed-in from the sandbox.
+- [ ] Web Player Tracker one-click install: needs the owner to publish the extension to the Chrome Web Store (one-time $5 developer fee, Google review); until then members load the downloaded folder by hand.
+- [ ] Web Player Tracker for Curator Spotify rooms (S.T. Rooms): not covered yet; those points need the playlist a song was played from.
+

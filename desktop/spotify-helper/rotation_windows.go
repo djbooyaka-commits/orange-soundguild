@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"os/exec"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf16"
 
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
@@ -16,7 +19,7 @@ import (
 
 func (a *App) rotationTab() TabPage {
 	return TabPage{Title: "Playlist rotator", Layout: VBox{}, Children: []Widget{
-		Label{Text: "1. Paste your Spotify playlist links below, one per line. Names are optional."},
+		Label{Text: "1. Paste your Spotify playlist links below, one per line. 2. Click Start rotation. The Helper presses Play and switches by itself."},
 		TextEdit{AssignTo: &a.rotationText, VScroll: true},
 		Composite{Layout: HBox{}, Children: []Widget{Label{Text: "Switch every (minutes):"}, NumberEdit{AssignTo: &a.rotationMinutes, Value: rotationMinutesValue(180), MinValue: 1, MaxValue: 10080, Decimals: 0}}},
 		Label{Text: "Timer mode does not detect playlist completion. Keep Spotify repeat and autoplay off. Pauses do not pause this timer."},
@@ -28,7 +31,7 @@ func (a *App) rotationTab() TabPage {
 			}},
 		}},
 		PushButton{AssignTo: &a.rotationConfirm, Text: "Music is playing — start countdown", Visible: false, Enabled: false, OnClicked: a.confirmRotation},
-		Label{AssignTo: &a.rotationStatus, Text: "Stopped. Paste links, then click Start rotation. 180 minutes = 3 hours. Keep this Helper open."},
+		Label{AssignTo: &a.rotationStatus, Text: "Stopped. Paste links, then click Start rotation. 180 minutes = 3 hours. Keep this Helper and Spotify open."},
 	}}
 }
 func (a *App) stopRotation() {
@@ -117,28 +120,36 @@ func (a *App) openRotationPlaylist() {
 		a.rotationStatus.SetText("OFF — install and open Spotify desktop first.")
 		return
 	}
-	if p.Name == "" {
-		a.rotationConfirm.SetVisible(true)
-		a.rotationConfirm.SetEnabled(true)
-		a.rotationStatus.SetText("Waiting for music: click Play in the opened Spotify playlist, then click 'Music is playing — start countdown'.")
-		return
-	}
 	a.rotationGeneration++
 	generation := a.rotationGeneration
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	index := a.rotation.Index
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	a.rotationCancel = cancel
 	go func() {
 		defer cancel()
-		err := playSpotifyPlaylist(ctx, p.Name)
+		name := p.Name
+		if name == "" {
+			// A pasted link has no name; Spotify's public playlist description supplies it.
+			name = lookupPlaylistName(ctx, p.ID)
+		}
+		err := fmt.Errorf("playlist name unavailable")
+		if name != "" {
+			focusSpotifyWindow()
+			err = playSpotifyPlaylist(ctx, name)
+		}
 		a.window.Synchronize(func() {
 			if generation != a.rotationGeneration || !a.rotation.On {
 				return
 			}
 			a.rotationCancel = nil
+			if name != "" && index < len(a.rotation.Items) {
+				a.rotation.Items[index].Name = name
+			}
 			if err != nil {
+				a.rotation.failed(time.Now())
 				a.rotationConfirm.SetVisible(true)
 				a.rotationConfirm.SetEnabled(true)
-				a.rotationStatus.SetText("Waiting — click Play on '" + p.Name + "' in Spotify, then confirm here. Automatic Play was unavailable; no timer is running.")
+				a.rotationStatus.SetText("Could not press Play on " + rotationPlaylistLabel(a.rotation.Items[index], index) + " automatically. Trying again by itself shortly — or press Play in Spotify and click the button below.")
 				return
 			}
 			a.rotation.started(time.Now())
@@ -166,6 +177,9 @@ func (a *App) runRotationTicker() {
 					if a.rotation.due(now) {
 						a.rotation.next()
 						a.openRotationPlaylist()
+					} else if a.rotation.retryDue(now) {
+						a.rotation.RetryAt = time.Time{}
+						a.openRotationPlaylist()
 					} else {
 						a.showRotationCountdown()
 					}
@@ -175,8 +189,9 @@ func (a *App) runRotationTicker() {
 	}()
 }
 
-// Invoke only a uniquely named playlist Play control in a verified Spotify process.
+// Press only the Play control of the named playlist, inside a verified Spotify process.
 // Never send Space/MediaPlayPause: those can resume the old playlist or pause music.
+// Every accepted control starts the named playlist, so several matches are equally right.
 func playSpotifyPlaylist(ctx context.Context, name string) error {
 	hwnd := findSpotifyWindow()
 	if hwnd == 0 {
@@ -190,21 +205,60 @@ Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $p=Get-Process -Id ` + strconv.FormatUint(uint64(pid), 10) + `
 if ([IO.Path]::GetFileName($p.Path) -ine 'Spotify.exe') { exit 2 }
-$root=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]` + strconv.FormatUint(uint64(hwnd), 10) + `)
+$hwnd=[IntPtr]` + strconv.FormatUint(uint64(hwnd), 10) + `
+$root=[System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
 $name='` + strings.ReplaceAll(name, "'", "''") + `'
-$until=[DateTime]::UtcNow.AddSeconds(18)
-do {
- $headings=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,$name))
- $buttons=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button),[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,('Play '+$name))))
- if ($headings.Count -gt 0 -and $buttons.Count -eq 1 -and $buttons[0].Current.IsEnabled -and -not $buttons[0].Current.IsOffscreen) {
-  $pattern=$buttons[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-  $pattern.Invoke();exit 0
+$A=[System.Windows.Automation.AutomationElement]
+$scope=[System.Windows.Automation.TreeScope]::Descendants
+$ic=[System.Windows.Automation.PropertyConditionFlags]::IgnoreCase
+$isButton=[System.Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)
+function Named($text) { [System.Windows.Automation.AndCondition]::new($isButton,[System.Windows.Automation.PropertyCondition]::new($A::NameProperty,$text,$ic)) }
+function Usable($list,$minWidth,$aboveBar) {
+ $bottom=$root.Current.BoundingRectangle.Bottom-110
+ $best=$null
+ foreach ($b in $list) {
+  $r=$b.Current.BoundingRectangle
+  if (-not $b.Current.IsEnabled -or $b.Current.IsOffscreen -or $r.Width -lt $minWidth) { continue }
+  if ($aboveBar -and ($r.Top+$r.Height/2) -gt $bottom) { continue }
+  if ($best -eq $null -or $r.Width -gt $best.Current.BoundingRectangle.Width) { $best=$b }
  }
- Start-Sleep -Milliseconds 300
+ $best
+}
+$until=[DateTime]::UtcNow.AddSeconds(25)
+do {
+ $onPage=$root.FindAll($scope,[System.Windows.Automation.PropertyCondition]::new($A::NameProperty,$name,$ic)).Count -gt 0
+ if ($onPage) {
+  # Already playing this playlist: its own control reads Pause.
+  if ((Usable ($root.FindAll($scope,(Named ('Pause '+$name)))) 1 $false) -ne $null) { exit 0 }
+  $target=Usable ($root.FindAll($scope,(Named ('Play '+$name)))) 1 $false
+  # Older Spotify labels the playlist's large button just Play; skip the player bar at the bottom.
+  if ($target -eq $null) { $target=Usable ($root.FindAll($scope,(Named 'Play'))) 40 $true }
+  if ($target -ne $null) {
+   try {
+    $target.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    exit 0
+   } catch {
+    Add-Type -Namespace Osg -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);'
+    if ([Osg.Native]::GetForegroundWindow() -ne $hwnd) { exit 4 }
+    $r=$target.Current.BoundingRectangle
+    [void][Osg.Native]::SetCursorPos([int]($r.Left+$r.Width/2),[int]($r.Top+$r.Height/2))
+    [Osg.Native]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+    [Osg.Native]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+    exit 0
+   }
+  }
+ }
+ Start-Sleep -Milliseconds 400
 } while ([DateTime]::UtcNow -lt $until)
 exit 3
 `
-	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+	// Encoded so quotes inside the script survive the Windows command line.
+	units := utf16.Encode([]rune(script))
+	raw := make([]byte, 2*len(units))
+	for i, u := range units {
+		binary.LittleEndian.PutUint16(raw[2*i:], u)
+	}
+	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(raw))
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	return cmd.Run()
 }

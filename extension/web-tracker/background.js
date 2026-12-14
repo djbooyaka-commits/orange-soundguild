@@ -1,0 +1,85 @@
+// Talks to Orange Sound Guild for the content scripts and keeps the toolbar badge current.
+const SITES = ["https://orangesoundguild.com", "https://www.orangesoundguild.com", "https://orange-soundguild.lovable.app"];
+const DEFAULT_SITE = SITES[0];
+
+const stored = (keys) => new Promise((resolve) => chrome.storage.local.get(keys, (v) => resolve(v || {})));
+const save = (values) => new Promise((resolve) => chrome.storage.local.set(values, resolve));
+
+async function call(body, site) {
+  const s = await stored(["key", "site"]);
+  const key = body.key || s.key;
+  if (!key) return { error: "not_connected" };
+  const base = SITES.includes(site || s.site) ? site || s.site : DEFAULT_SITE;
+  try {
+    const res = await fetch(base + "/api/public/web-tracker", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(Object.assign({}, body, { key })),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.status === 401) return { error: "not_connected" };
+    if (!res.ok || !data) return { error: "unavailable" };
+    return data;
+  } catch (_) {
+    return null; // offline
+  }
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+async function badge(state) {
+  const { key } = await stored(["key"]);
+  let text = "";
+  let color = "#6b7280";
+  if (!key) {
+    text = "!";
+    color = "#dc2626";
+  } else if (state && state.playing && state.tracked) {
+    text = "ON";
+    color = "#16a34a";
+  }
+  chrome.action.setBadgeText({ text });
+  chrome.action.setBadgeBackgroundColor({ color });
+}
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  (async () => {
+    if (!message || typeof message.type !== "string") return respond(null);
+    if (message.type === "connect") {
+      if (!sender.url || !SITES.includes(new URL(sender.url).origin)) return respond({ ok: false, error: "Open your room on orangesoundguild.com to connect." });
+      const site = new URL(sender.url).origin;
+      const hello = await call({ action: "hello", key: String(message.key) }, site);
+      if (!hello || !hello.ok) return respond({ ok: false, error: "Could not connect. Sign in and try again." });
+      await save({ key: String(message.key), site, username: hello.username || null });
+      await badge(null);
+      return respond({ ok: true });
+    }
+    if (message.type === "disconnect") {
+      await new Promise((resolve) => chrome.storage.local.remove(["key", "site", "username", "now"], resolve));
+      await badge(null);
+      return respond({ ok: true });
+    }
+    if (message.type === "start") {
+      const reply = await call({ action: "start", title: message.title, artist: message.artist || "", trackId: message.trackId || null, durationMs: message.durationMs || null });
+      return respond(reply);
+    }
+    if (message.type === "complete") {
+      const reply = await call({ action: "complete", ticket: message.ticket });
+      if (reply && Number(reply.credited) > 0) {
+        const s = await stored(["day", "count"]);
+        await save({ day: today(), count: (s.day === today() ? Number(s.count) || 0 : 0) + 1 });
+      }
+      return respond(reply);
+    }
+    if (message.type === "status") {
+      await save({ now: { playing: !!message.playing, title: String(message.title || ""), artist: String(message.artist || ""), tracked: !!message.tracked, counted: !!message.counted, at: Date.now() } });
+      await badge(message);
+      return respond({ ok: true });
+    }
+    respond(null);
+  })();
+  return true; // the reply is sent after the network call
+});
+
+chrome.runtime.onInstalled.addListener(() => void badge(null));
+chrome.runtime.onStartup.addListener(() => void badge(null));

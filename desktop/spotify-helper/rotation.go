@@ -1,7 +1,11 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -77,10 +81,19 @@ type rotationState struct {
 	Items       []RotationPlaylist
 	Interval    time.Duration
 	RuntimeMode bool
+	RetryAt     time.Time
+	Attempts    int
 }
 
-func (r *rotationState) stop() { r.On = false; r.Deadline = time.Time{} }
+func (r *rotationState) stop() {
+	r.On = false
+	r.Deadline = time.Time{}
+	r.RetryAt = time.Time{}
+	r.Attempts = 0
+}
 func (r *rotationState) started(now time.Time) {
+	r.RetryAt = time.Time{}
+	r.Attempts = 0
 	d := r.Interval
 	if r.RuntimeMode {
 		d = r.Items[r.Index].Duration
@@ -90,7 +103,65 @@ func (r *rotationState) started(now time.Time) {
 func (r *rotationState) due(now time.Time) bool {
 	return r.On && !r.Deadline.IsZero() && !now.Before(r.Deadline)
 }
-func (r *rotationState) next() { r.Index = (r.Index + 1) % len(r.Items); r.Deadline = time.Time{} }
+func (r *rotationState) next() {
+	r.Index = (r.Index + 1) % len(r.Items)
+	r.Deadline = time.Time{}
+	r.RetryAt = time.Time{}
+	r.Attempts = 0
+}
+
+// Unattended switching: a failed automatic Play is tried again without a click,
+// every minute at first and every ten minutes after five misses.
+func (r *rotationState) failed(now time.Time) {
+	r.Attempts++
+	wait := time.Minute
+	if r.Attempts > 5 {
+		wait = 10 * time.Minute
+	}
+	r.RetryAt = now.Add(wait)
+}
+func (r *rotationState) retryDue(now time.Time) bool {
+	return r.On && r.Deadline.IsZero() && !r.RetryAt.IsZero() && !now.Before(r.RetryAt)
+}
+
+// Spotify's public embed description names a playlist without an account, key or the Web API.
+func playlistNameFromEmbed(body []byte) string {
+	var v struct {
+		Title string `json:"title"`
+	}
+	if json.Unmarshal(body, &v) != nil {
+		return ""
+	}
+	name := strings.TrimSpace(v.Title)
+	if len(name) > 200 || strings.ContainsAny(name, "\r\n") {
+		return ""
+	}
+	return name
+}
+
+func lookupPlaylistName(ctx context.Context, id string) string {
+	if playlistPattern.FindStringSubmatch("spotify:playlist:"+id) == nil {
+		return ""
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://open.spotify.com/oembed?url=https%3A%2F%2Fopen.spotify.com%2Fplaylist%2F"+id, nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 OSG-Spotify-Helper")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return ""
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<16))
+	if err != nil {
+		return ""
+	}
+	return playlistNameFromEmbed(body)
+}
 
 // Walk number properties require float64, and saved values must fit the control range.
 func rotationMinutesValue(minutes int) float64 {

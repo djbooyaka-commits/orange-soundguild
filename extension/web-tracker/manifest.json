@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "OSG Web Player Tracker",
+  "short_name": "OSG Tracker",
+  "version": "1.0.0",
+  "description": "Counts the songs you play on the Spotify web player toward your Orange Sound Guild Stream Tracker rooms. No Last.fm needed.",
+  "minimum_chrome_version": "111",
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" },
+  "action": { "default_title": "OSG Web Player Tracker", "default_popup": "popup.html", "default_icon": { "16": "icon16.png", "48": "icon48.png" } },
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://orangesoundguild.com/*",
+    "https://www.orangesoundguild.com/*",
+    "https://orange-soundguild.lovable.app/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://open.spotify.com/*"], "js": ["spotify-page.js"], "world": "MAIN", "run_at": "document_idle" },
+    { "matches": ["https://open.spotify.com/*"], "js": ["spotify.js"], "run_at": "document_idle" },
+    {
+      "matches": ["https://orangesoundguild.com/*", "https://www.orangesoundguild.com/*", "https://orange-soundguild.lovable.app/*"],
+      "js": ["site.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
