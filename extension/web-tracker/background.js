@@ -60,7 +60,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return respond({ ok: true });
     }
     if (message.type === "start") {
-      const reply = await call({ action: "start", title: message.title, artist: message.artist || "", trackId: message.trackId || null, durationMs: message.durationMs || null });
+      const reply = await call({ action: "start", title: message.title, artist: message.artist || "", trackId: message.trackId || null, durationMs: message.durationMs || null, playlistId: message.playlistId || null });
       return respond(reply);
     }
     if (message.type === "complete") {
@@ -72,7 +72,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return respond(reply);
     }
     if (message.type === "status") {
-      await save({ now: { playing: !!message.playing, title: String(message.title || ""), artist: String(message.artist || ""), tracked: !!message.tracked, counted: !!message.counted, at: Date.now() } });
+      await save({ now: { playing: !!message.playing, title: String(message.title || ""), artist: String(message.artist || ""), tracked: !!message.tracked, counted: !!message.counted, reason: String(message.reason || ""), percent: Number(message.percent) || 0, at: Date.now() } });
       await badge(message);
       return respond({ ok: true });
     }

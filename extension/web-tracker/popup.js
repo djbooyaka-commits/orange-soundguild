@@ -17,8 +17,16 @@ chrome.storage.local.get(["key", "username", "now", "day", "count"], (s) => {
   if (!n || !n.title) now.textContent = "Play a room playlist on the Spotify web player. Keep that tab open.";
   else if (!n.playing) now.textContent = "Paused: " + n.title;
   else if (n.counted) now.textContent = "Counted: " + n.title;
-  else if (n.tracked) now.textContent = "Listening: " + n.title + " (counts after about half the song)";
-  else now.textContent = n.title + " is not on your room playlists, so it does not count.";
+  else if (n.tracked) now.textContent = "Listening: " + n.title + " \u2014 " + (Number(n.percent) || 0) + "% of the way to counting (a song counts once 80% of it has played)";
+  else if (n.reason === "no_playlist") now.textContent = "Can't tell which playlist is playing. Open your room playlist in Spotify and press its green Play button.";
+  else if (n.reason === "playlist_not_in_rooms") now.textContent = "This playlist is not one of your room playlists, so it does not count.";
+  else if (n.reason === "not_on_playlist") now.textContent = n.title + " is not on this room playlist yet, so it does not count.";
+  else if (n.reason === "lastfm_running") now.textContent = "Last.fm tracking is on, so Last.fm counts this song instead.";
+  else if (n.reason === "hourly_limit") now.textContent = "Hourly limit reached. Songs count again soon.";
+  else if (n.reason === "overlap") now.textContent = "Another song was still being counted, so this one did not count.";
+  else if (n.reason === "offline" || n.reason === "unavailable") now.textContent = "Can't reach Orange Sound Guild right now. Check your internet.";
+  else if (n.reason === "not_connected") now.textContent = "Connection expired. Press Connect tracker on your room page again.";
+  else now.textContent = "Checking " + n.title + "\u2026";
   const count = s.day === new Date().toISOString().slice(0, 10) ? Number(s.count) || 0 : 0;
   todayEl.textContent = count + " song" + (count === 1 ? "" : "s") + " counted today in this browser";
 });

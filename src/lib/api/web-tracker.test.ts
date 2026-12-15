@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  completeTrackerPlay,
   requiredListenMs,
+  startTrackerPlay,
   signPlayTicket,
   signTrackerKey,
   ticketState,
@@ -11,14 +13,16 @@ import {
 
 const uid = "11111111-2222-3333-4444-555555555555";
 const track = "1234567890123456789012";
+const playlist = "PLAYLIST90123456789012";
+const otherPlaylist = "OTHERLIST0123456789012";
 process.env["SUPABASE_SERVICE_ROLE_KEY"] = "test-secret";
 
-test("a song counts after half its length, at least 30 seconds, at most 4 minutes", () => {
-  assert.equal(requiredListenMs(200_000), 100_000);
-  assert.equal(requiredListenMs(40_000), 30_000);
-  assert.equal(requiredListenMs(20 * 60_000), 240_000);
-  assert.equal(requiredListenMs(null), 120_000);
-  assert.equal(requiredListenMs(0), 120_000);
+test("a song counts only after 80% of its length has played, never under 30 seconds", () => {
+  assert.equal(requiredListenMs(200_000), 160_000);
+  assert.equal(requiredListenMs(30_000), 30_000);
+  assert.equal(requiredListenMs(20 * 60_000), 16 * 60_000);
+  assert.equal(requiredListenMs(null), 150_000);
+  assert.equal(requiredListenMs(0), 150_000);
 });
 
 test("a tracker key works only for its own member and until it expires", () => {
@@ -30,7 +34,7 @@ test("a tracker key works only for its own member and until it expires", () => {
 });
 
 test("a play ticket cannot be redeemed before the listening time has passed", () => {
-  const ticket = verifyPlayTicket(signPlayTicket({ userId: uid, trackId: track, startMs: 1_000_000, requiredMs: 100_000 }));
+  const ticket = verifyPlayTicket(signPlayTicket({ userId: uid, trackId: track, playlistId: playlist, startMs: 1_000_000, requiredMs: 100_000 }));
   assert.ok(ticket);
   assert.deepEqual(ticketState(ticket, 1_000_000 + 99_000), { ok: false, waitMs: 1_000 });
   assert.deepEqual(ticketState(ticket, 1_000_000 + 100_000), { ok: true });
@@ -38,8 +42,87 @@ test("a play ticket cannot be redeemed before the listening time has passed", ()
 });
 
 test("a ticket edited to start earlier or to another song is rejected", () => {
-  const good = signPlayTicket({ userId: uid, trackId: track, startMs: 1_000_000, requiredMs: 100_000 });
+  const good = signPlayTicket({ userId: uid, trackId: track, playlistId: playlist, startMs: 1_000_000, requiredMs: 100_000 });
   const raw = Buffer.from(good, "base64url").toString();
   assert.equal(verifyPlayTicket(Buffer.from(raw.replace("1000000", "900000")).toString("base64url")), null);
   assert.equal(verifyPlayTicket(Buffer.from(raw.replace(track, "abcdefghijklmnopqrstuv")).toString("base64url")), null);
+});
+
+test("a ticket edited to credit a different playlist is rejected", () => {
+  const good = signPlayTicket({ userId: uid, trackId: track, playlistId: playlist, startMs: 1_000_000, requiredMs: 100_000 });
+  assert.equal(verifyPlayTicket(good)?.playlistId, playlist);
+  const raw = Buffer.from(good, "base64url").toString();
+  assert.equal(verifyPlayTicket(Buffer.from(raw.replace(playlist, otherPlaylist)).toString("base64url")), null);
+});
+
+// A tiny stand-in for the database: one room where the same song sits on two playlists.
+function fakeDb() {
+  const tables: Record<string, any[]> = {
+    beta_room_members: [{ room_id: "room1", user_id: uid }],
+    beta_rooms: [],
+    beta_room_playlists: [
+      { id: "plA", room_id: "room1", spotify_playlist_id: playlist },
+      { id: "plB", room_id: "room1", spotify_playlist_id: otherPlaylist },
+    ],
+    beta_room_tracks: [
+      { room_id: "room1", playlist_id: "plA", spotify_track_id: track, track_name: "Song", artist_name: "Artist" },
+      { room_id: "room1", playlist_id: "plB", spotify_track_id: track, track_name: "Song", artist_name: "Artist" },
+      { room_id: "room1", playlist_id: "plB", spotify_track_id: "ONLYONB890123456789012", track_name: "Only B", artist_name: "Artist" },
+    ],
+    beta_stream_points: [],
+    beta_playlist_tracking_sessions: [],
+  };
+  const saved: any[] = [];
+  const from = (name: string) => {
+    let rows = [...(tables[name] ?? [])];
+    const q: any = {
+      select: () => q,
+      eq: (c: string, v: unknown) => ((rows = rows.filter((r) => r[c] === v)), q),
+      neq: (c: string, v: unknown) => ((rows = rows.filter((r) => r[c] !== v)), q),
+      in: (c: string, v: unknown[]) => ((rows = rows.filter((r) => v.includes(r[c]))), q),
+      is: (c: string, v: unknown) => ((rows = rows.filter((r) => (r[c] ?? null) === v)), q),
+      gt: () => ((rows = []), q),
+      gte: () => ((rows = []), q),
+      ilike: () => q,
+      order: () => q,
+      limit: () => q,
+      upsert: (r: any[]) => {
+        saved.push(...r);
+        rows = r.map((_, i) => ({ id: String(i) }));
+        return q;
+      },
+      then: (ok: (v: { data: any[]; error: null }) => unknown) => Promise.resolve({ data: rows, error: null }).then(ok),
+    };
+    return q;
+  };
+  return { admin: { from }, saved };
+}
+
+test("the point goes only to the playlist being streamed, not to another playlist holding the same song", async () => {
+  const { admin, saved } = fakeDb();
+  const song = { title: "Song", artist: "Artist", trackId: track, durationMs: 200_000 };
+  const start = await startTrackerPlay(admin, uid, { ...song, playlistId: otherPlaylist }, 1_000_000);
+  assert.equal(start.matched, true);
+  if (!start.matched) return;
+  const done = await completeTrackerPlay(admin, uid, start.ticket, 1_000_000 + 160_000);
+  assert.equal(done.credited, 1);
+  assert.deepEqual(saved.map((r) => r.playlist_id), ["plB"]);
+});
+
+test("no point without a known playlist, for a playlist outside the member's rooms, or for a song not on the streamed playlist", async () => {
+  const { admin } = fakeDb();
+  const song = { title: "Only B", artist: "Artist", trackId: "ONLYONB890123456789012", durationMs: 200_000 };
+  assert.equal((await startTrackerPlay(admin, uid, { ...song, playlistId: null })).reason, "no_playlist");
+  assert.equal((await startTrackerPlay(admin, uid, { ...song, playlistId: "NOTMINE890123456789012" })).reason, "playlist_not_in_rooms");
+  assert.equal((await startTrackerPlay(admin, uid, { ...song, playlistId: playlist })).reason, "not_on_playlist");
+});
+
+test("a play redeemed before 80% of the song has passed earns nothing", async () => {
+  const { admin, saved } = fakeDb();
+  const start = await startTrackerPlay(admin, uid, { title: "Song", artist: "Artist", trackId: track, durationMs: 200_000, playlistId: playlist }, 1_000_000);
+  assert.equal(start.matched, true);
+  if (!start.matched) return;
+  const early = await completeTrackerPlay(admin, uid, start.ticket, 1_000_000 + 159_000);
+  assert.equal(early.reason, "too_early");
+  assert.equal(saved.length, 0);
 });

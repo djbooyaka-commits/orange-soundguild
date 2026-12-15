@@ -49,31 +49,33 @@ export function verifyTrackerKey(key: string, nowMs = Date.now()): string | null
 }
 
 /**
- * How long a song must play before it counts: half the song, never less than
- * 30 seconds and never more than 4 minutes. An unknown length needs 2 minutes.
+ * How long a song must play before it counts: 80% of the song, never less than
+ * 30 seconds. An unknown length needs 2.5 minutes.
  */
 export function requiredListenMs(durationMs: number | null | undefined): number {
-  if (!durationMs || !Number.isFinite(durationMs) || durationMs <= 0) return 120_000;
-  return Math.min(240_000, Math.max(30_000, Math.round(durationMs / 2)));
+  if (!durationMs || !Number.isFinite(durationMs) || durationMs <= 0) return 150_000;
+  return Math.max(30_000, Math.round(durationMs * 0.8));
 }
 
-export type PlayTicket = { userId: string; trackId: string; startMs: number; requiredMs: number };
+/** playlistId is the Spotify id of the playlist the member is streaming; only it can earn the point. */
+export type PlayTicket = { userId: string; trackId: string; playlistId: string; startMs: number; requiredMs: number };
 
 export function signPlayTicket(t: PlayTicket): string {
-  const payload = `${t.userId}.${t.trackId}.${t.startMs}.${t.requiredMs}`;
+  const payload = `${t.userId}.${t.trackId}.${t.playlistId}.${t.startMs}.${t.requiredMs}`;
   return Buffer.from(`${payload}.${sign("webtracker-play", payload)}`).toString("base64url");
 }
 
 export function verifyPlayTicket(ticket: string): PlayTicket | null {
   try {
     const parts = Buffer.from(ticket, "base64url").toString().split(".");
-    if (parts.length !== 5) return null;
-    const [userId, trackId, start, required, sig] = parts as [string, string, string, string, string];
-    if (!sameSig(sig, sign("webtracker-play", `${userId}.${trackId}.${start}.${required}`))) return null;
+    if (parts.length !== 6) return null;
+    const [userId, trackId, playlistId, start, required, sig] = parts as [string, string, string, string, string, string];
+    if (!sameSig(sig, sign("webtracker-play", `${userId}.${trackId}.${playlistId}.${start}.${required}`))) return null;
     const startMs = Number(start);
     const requiredMs = Number(required);
-    if (!SPOTIFY_ID.test(trackId) || !Number.isFinite(startMs) || !Number.isFinite(requiredMs)) return null;
-    return { userId, trackId, startMs, requiredMs };
+    if (!SPOTIFY_ID.test(trackId) || !SPOTIFY_ID.test(playlistId) || !Number.isFinite(startMs) || !Number.isFinite(requiredMs))
+      return null;
+    return { userId, trackId, playlistId, startMs, requiredMs };
   } catch {
     return null;
   }
@@ -100,21 +102,46 @@ async function memberRoomIds(admin: any, userId: string): Promise<string[]> {
   ];
 }
 
+/** The member's room playlists that are this exact Spotify playlist (one row per room that lists it). */
+async function streamedRoomPlaylists(admin: any, userId: string, spotifyPlaylistId: string): Promise<{ id: string; room_id: string }[]> {
+  const rooms = await memberRoomIds(admin, userId);
+  if (rooms.length === 0) return [];
+  const { data } = await admin
+    .from("beta_room_playlists")
+    .select("id, room_id")
+    .in("room_id", rooms)
+    .eq("spotify_playlist_id", spotifyPlaylistId)
+    .limit(200);
+  return (data ?? []) as { id: string; room_id: string }[];
+}
+
 const likeExact = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-export type TrackerSong = { title: string; artist: string; trackId: string | null; durationMs: number | null };
+export type TrackerSong = {
+  title: string;
+  artist: string;
+  trackId: string | null;
+  durationMs: number | null;
+  /** Spotify id of the playlist the web player says it is playing from. */
+  playlistId: string | null;
+};
 
-/** Called when a song starts in the web player. Hands back a ticket only for a song on one of the member's room playlists. */
+/**
+ * Called when a song starts in the web player. Hands back a ticket only when the song is
+ * on the room playlist that is being streamed; the same song on another playlist earns nothing.
+ */
 export async function startTrackerPlay(admin: any, userId: string, song: TrackerSong, nowMs = Date.now()) {
-  const rooms = await memberRoomIds(admin, userId);
-  if (rooms.length === 0) return { matched: false as const, reason: "no_rooms" as const };
+  if (!song.playlistId || !SPOTIFY_ID.test(song.playlistId)) return { matched: false as const, reason: "no_playlist" as const };
+  const playlists = await streamedRoomPlaylists(admin, userId, song.playlistId);
+  if (playlists.length === 0) return { matched: false as const, reason: "playlist_not_in_rooms" as const };
+  const playlistIds = playlists.map((p) => p.id);
 
   let trackId: string | null = null;
   if (song.trackId && SPOTIFY_ID.test(song.trackId)) {
     const { data } = await admin
       .from("beta_room_tracks")
       .select("spotify_track_id")
-      .in("room_id", rooms)
+      .in("playlist_id", playlistIds)
       .eq("spotify_track_id", song.trackId)
       .limit(1);
     if (data?.length) trackId = song.trackId;
@@ -123,7 +150,7 @@ export async function startTrackerPlay(admin: any, userId: string, song: Tracker
     const { data } = await admin
       .from("beta_room_tracks")
       .select("spotify_track_id, track_name, artist_name")
-      .in("room_id", rooms)
+      .in("playlist_id", playlistIds)
       .ilike("track_name", likeExact(song.title))
       .limit(50);
     const hit = (data ?? []).find(
@@ -139,11 +166,11 @@ export async function startTrackerPlay(admin: any, userId: string, song: Tracker
   return {
     matched: true as const,
     requiredMs,
-    ticket: signPlayTicket({ userId, trackId, startMs: nowMs, requiredMs }),
+    ticket: signPlayTicket({ userId, trackId, playlistId: song.playlistId, startMs: nowMs, requiredMs }),
   };
 }
 
-/** Called once the song has played long enough. Awards one point per room that tracks the song. */
+/** Called once the song has played long enough. Awards the point to the streamed playlist only. */
 export async function completeTrackerPlay(admin: any, userId: string, ticketText: string, nowMs = Date.now()) {
   const ticket = verifyPlayTicket(ticketText);
   if (!ticket || ticket.userId !== userId) return { credited: 0, reason: "bad_ticket" as const };
@@ -185,15 +212,17 @@ export async function completeTrackerPlay(admin: any, userId: string, ticketText
     return { credited: 0, reason: "hourly_limit" as const };
   if (lastfmSession?.length) return { credited: 0, reason: "lastfm_running" as const };
 
-  const rooms = await memberRoomIds(admin, userId);
-  if (rooms.length === 0) return { credited: 0, reason: "no_rooms" as const };
+  const playlists = await streamedRoomPlaylists(admin, userId, ticket.playlistId);
+  if (playlists.length === 0) return { credited: 0, reason: "playlist_not_in_rooms" as const };
   const { data: tracks } = await admin
     .from("beta_room_tracks")
-    .select("room_id, playlist_id, track_name, created_at")
-    .in("room_id", rooms)
-    .eq("spotify_track_id", ticket.trackId)
-    .order("created_at", { ascending: true });
-  // One playlist per room: the oldest entry wins, as with the room's Spotify sync.
+    .select("room_id, playlist_id, track_name")
+    .in(
+      "playlist_id",
+      playlists.map((p) => p.id),
+    )
+    .eq("spotify_track_id", ticket.trackId);
+  // Only rows of the streamed playlist are read, so the point can land nowhere else.
   const byRoom = new Map<string, any>();
   for (const t of tracks ?? []) if (!byRoom.has(t.room_id)) byRoom.set(t.room_id, t);
   if (byRoom.size === 0) return { credited: 0, reason: "not_on_playlist" as const };
@@ -201,7 +230,7 @@ export async function completeTrackerPlay(admin: any, userId: string, ticketText
   const rows = [...byRoom.values()].map((t) => ({
     room_id: t.room_id,
     user_id: userId,
-    playlist_id: t.playlist_id ?? null,
+    playlist_id: t.playlist_id,
     spotify_track_id: ticket.trackId,
     spotify_track_name: t.track_name ?? null,
     played_at: startIso,

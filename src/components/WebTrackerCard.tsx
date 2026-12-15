@@ -5,7 +5,19 @@ import { toast } from "sonner";
 import { createWebTrackerKey } from "@/lib/api/web-tracker.functions";
 import { Button } from "@/components/ui/button";
 
-type ExtensionStatus = { connected: boolean; username: string | null };
+type ExtensionStatus = { connected: boolean; username: string | null; version: string | null };
+
+/** Older trackers cannot tell which playlist is playing, so they no longer earn points. */
+const MIN_VERSION = [1, 1, 0] as const;
+const isOutdated = (version: string | null) => {
+  const parts = (version ?? "0").split(".").map((n) => Number(n) || 0);
+  for (let i = 0; i < MIN_VERSION.length; i++) {
+    const have = parts[i] ?? 0;
+    const need = MIN_VERSION[i] ?? 0;
+    if (have !== need) return have < need;
+  }
+  return false;
+};
 
 /**
  * One-click link between this account and the OSG Web Player Tracker browser extension.
@@ -20,10 +32,10 @@ export function WebTrackerCard() {
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.source !== window || event.origin !== window.location.origin) return;
-      const d = event.data as { source?: string; type?: string; connected?: boolean; username?: string | null; message?: string } | null;
+      const d = event.data as { source?: string; type?: string; connected?: boolean; username?: string | null; version?: string; message?: string } | null;
       if (!d || d.source !== "osg-tracker-ext") return;
       if (d.type === "status") {
-        setStatus({ connected: d.connected === true, username: d.username ?? null });
+        setStatus({ connected: d.connected === true, username: d.username ?? null, version: d.version ?? null });
         setBusy(false);
       }
       if (d.type === "error") toast.error(d.message ?? "Could not connect the tracker");
@@ -67,6 +79,22 @@ export function WebTrackerCard() {
         </div>
       </div>
 
+      {status && isOutdated(status.version) && (
+        <div className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground">
+          <p className="font-medium">Your tracker needs an update before it can earn points.</p>
+          <p className="mt-1 text-muted-foreground">
+            Download the new version, extract it over the old <strong>osg-web-tracker</strong> folder, then press the
+            reload arrow on the tracker in <code className="rounded bg-muted px-1">chrome://extensions</code> and refresh
+            your Spotify tab.
+          </p>
+          <Button asChild size="sm" className="mt-2">
+            <a href="/downloads/osg-web-tracker.zip" download="osg-web-tracker.zip">
+              <Download /> Download the update
+            </a>
+          </Button>
+        </div>
+      )}
+
       {status?.connected ? (
         <div className="mt-4 space-y-3">
           <p className="flex items-center gap-2 text-sm font-medium text-foreground">
@@ -84,8 +112,9 @@ export function WebTrackerCard() {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            A song counts after about half of it has played. Keep the Spotify tab open while you listen. If you also use
-            Start tracking with Last.fm, Last.fm counts those plays instead, so nothing is counted twice.
+            Open a room playlist in Spotify and press its Play button. The point goes to that playlist only, once 80% of
+            the song has played. Keep the Spotify tab open while you listen. If you also use Start tracking with Last.fm,
+            Last.fm counts those plays instead, so nothing is counted twice.
           </p>
         </div>
       ) : status ? (

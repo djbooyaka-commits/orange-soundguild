@@ -72,3 +72,4 @@
 - [ ] Web Player Tracker one-click install: needs the owner to publish the extension to the Chrome Web Store (one-time $5 developer fee, Google review); until then members load the downloaded folder by hand.
 - [ ] Web Player Tracker for Curator Spotify rooms (S.T. Rooms): not covered yet; those points need the playlist a song was played from.
 
+- [x] Web Player Tracker 1.1.0: points go only to the Spotify playlist being streamed, after 80% of the song; room card asks older trackers to update. 8 rule tests and stand-in page playlist detection passed; the real Spotify web player still needs a live listen.

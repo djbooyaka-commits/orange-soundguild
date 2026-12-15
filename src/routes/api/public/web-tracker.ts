@@ -15,6 +15,7 @@ const Body = z.discriminatedUnion("action", [
     artist: z.string().trim().max(300).default(""),
     trackId: z.string().regex(/^[A-Za-z0-9]{22}$/).nullish(),
     durationMs: z.number().int().min(0).max(4 * 60 * 60 * 1000).nullish(),
+    playlistId: z.string().regex(/^[A-Za-z0-9]{22}$/).nullish(),
   }),
   z.object({ action: z.literal("complete"), key: z.string().min(20).max(400), ticket: z.string().min(20).max(600) }),
 ]);
@@ -42,6 +43,7 @@ export const Route = createFileRoute("/api/public/web-tracker")({
                 artist: d.artist,
                 trackId: d.trackId ?? null,
                 durationMs: d.durationMs ?? null,
+                playlistId: d.playlistId ?? null,
               }),
             );
           }
