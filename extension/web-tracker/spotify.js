@@ -19,7 +19,10 @@
     if (!m) return null;
     return { remaining: m[1] === "-", seconds: Number(m[2] || 0) * 3600 + Number(m[3]) * 60 + Number(m[4]) };
   };
-  const nowBar = () => document.querySelector('[data-testid="now-playing-widget"]') || document.querySelector("footer");
+  const nowBar = () =>
+    document.querySelector('[data-testid="now-playing-bar"]') ||
+    document.querySelector('[data-testid="now-playing-widget"]') ||
+    document.querySelector("footer");
   const href = (a) => {
     try {
       return decodeURIComponent(a.getAttribute("href") || "");
@@ -37,32 +40,75 @@
     return null;
   };
 
-  // Which playlist is being streamed. Three independent signals, strongest first:
-  // 1. the now-playing bar links to what it is playing from;
-  // 2. the open page is a playlist whose own big button shows Pause;
-  // 3. the last playlist seen, kept while songs keep following each other.
+  // Which playlist is being streamed. Spotify does not say it in one dependable place, so every
+  // sign is collected, most certain first, and the server keeps the first one that is a room
+  // playlist holding the song. A wrong guess is skipped instead of blocking the point.
   const PLAYLIST = /(?:spotify:playlist:|\/playlist\/)([A-Za-z0-9]{22})/;
-  let playlistMemo = null;
-  const playlistNow = () => {
+  const PAGE = /^\/(?:intl-[a-z-]+\/)?playlist\/([A-Za-z0-9]{22})/;
+  const CHOSEN_MS = 24 * 60 * 60 * 1000;
+  let chosen = null; // the playlist picked in the tracker's list: { id, name, at, play }
+  let matched = null; // the playlist the server last accepted
+  const pagePlaylist = () => {
+    const m = PAGE.exec(window.location.pathname);
+    return m ? m[1] : null;
+  };
+  const pageButton = () =>
+    document.querySelector('[data-testid="action-bar-row"] [data-testid="play-button"]') ||
+    document.querySelector('main [data-testid="play-button"]');
+  const playlistsNow = () => {
+    const ids = [];
+    const add = (id) => {
+      if (id && !ids.includes(id)) ids.push(id);
+    };
+    const open = pagePlaylist();
+    const button = pageButton();
+    // 1. the open playlist's own big button shows Pause: this playlist is the one playing
+    if (open && button && /pause/i.test(button.getAttribute("aria-label") || "")) add(open);
+    // 2. the playlist opened from the tracker's list
+    if (chosen && chosen.id && Date.now() - Number(chosen.at || 0) < CHOSEN_MS) add(chosen.id);
+    // 3. links in the now-playing bar
     const bar = nowBar();
     if (bar) {
       for (const a of bar.querySelectorAll("a[href]")) {
         const m = PLAYLIST.exec(href(a));
-        if (m) return (playlistMemo = m[1]);
+        if (m) add(m[1]);
       }
-      // The bar says where the music comes from, and it is not a playlist (an album, an artist, a search).
-      const context = bar.querySelector('a[data-testid="context-link"][href]');
-      if (context && /\/(album|artist|show|episode|collection|station)\b/.test(href(context))) return (playlistMemo = null);
     }
-    const pageButton =
-      document.querySelector('[data-testid="action-bar-row"] [data-testid="play-button"]') ||
-      document.querySelector('main [data-testid="play-button"]');
-    if (pageButton && /pause/i.test(pageButton.getAttribute("aria-label") || "")) {
-      // The open page is what is playing: a playlist counts, anything else clears the memory.
-      const m = /^\/(?:intl-[a-z-]+\/)?playlist\/([A-Za-z0-9]{22})/.exec(window.location.pathname);
-      return (playlistMemo = m ? m[1] : null);
-    }
-    return playlistMemo;
+    // 4. the playlist page that is open, 5. the playlist that counted last
+    add(open);
+    add(matched);
+    return ids.slice(0, 6);
+  };
+
+  try {
+    chrome.storage.local.get(["chosen"], (v) => {
+      if (!chrome.runtime.lastError && v && v.chosen) chosen = v.chosen;
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes.chosen) chosen = changes.chosen.newValue || null;
+    });
+  } catch (_) {
+    /* the extension was updated; reload the Spotify tab */
+  }
+
+  // A playlist opened from the tracker's list starts by itself: press its Play button once.
+  const autoPlay = () => {
+    if (!chosen || !chosen.play) return;
+    const stop = () => {
+      chosen = Object.assign({}, chosen, { play: false });
+      try {
+        chrome.storage.local.set({ chosen });
+      } catch (_) {
+        /* ignore */
+      }
+    };
+    if (Date.now() - Number(chosen.at || 0) > 90000) return stop();
+    if (pagePlaylist() !== chosen.id) return;
+    const button = pageButton();
+    if (!button || button.disabled) return; // the page is still loading
+    const label = button.getAttribute("aria-label") || "";
+    if (!/pause/i.test(label)) button.click();
+    stop();
   };
 
   const read = () => {
@@ -105,20 +151,24 @@
   let sentStatus = "";
   let sentStatusAt = 0;
 
-  const begin = async (play, now, playlistId) => {
+  const begin = async (play, now, playlistIds) => {
     play.asked = true;
     play.tries += 1;
+    play.asks += 1;
+    play.askedFor = playlistIds.join(",");
     const reply = await ask({
       type: "start",
       title: now.title,
       artist: now.artist,
       trackId: trackIdFromBar(),
       durationMs: now.duration ? now.duration * 1000 : null,
-      playlistId,
+      playlistIds,
     });
     if (current !== play) return;
     if (reply && reply.matched && reply.ticket) {
       play.ticket = reply.ticket;
+      play.playlistName = String(reply.playlistName || "");
+      if (reply.playlistId) matched = String(reply.playlistId);
       play.requiredMs = Number(reply.requiredMs) || 150000;
       play.reason = "";
       return;
@@ -152,18 +202,26 @@
     const wall = Math.min(at - last.at, 70000);
     if (now.position !== null && last.position !== null && now.position !== last.position) positionMovedAt = at;
     const playing = now.position !== null ? at - positionMovedAt < 3500 : now.mediaPlaying || now.buttonPlaying;
-    const playlistId = playlistNow();
+    const playlistIds = playlistsNow();
+    autoPlay();
 
     if (now.title) {
       const key = now.title + "|" + now.artist;
       const restarted =
         current && current.key === key && now.position !== null && last.position !== null && now.position < 4 && last.position > 30;
       if (!current || current.key !== key || restarted) {
-        current = { key, ticket: null, requiredMs: 0, listenedMs: 0, done: false, retryAt: 0, counted: false, asked: false, since: at, tries: 0, reason: "" };
+        current = { key, ticket: null, requiredMs: 0, listenedMs: 0, done: false, retryAt: 0, counted: false, asked: false, since: at, tries: 0, asks: 0, askedFor: "", playlistName: "", reason: "" };
+      }
+      // The song was turned down, and since then another playlist came into view: ask again.
+      if (current.done && !current.ticket && current.asks < 8 && playlistIds.length && playlistIds.join(",") !== current.askedFor) {
+        current.done = false;
+        current.asked = false;
+        current.tries = 0;
+        current.since = at;
       }
       if (!current.asked && !current.done && at >= current.since) {
         // Wait a few seconds for the playlist and song length to appear, then ask anyway.
-        if ((playlistId && now.duration) || at - current.since > 8000) void begin(current, now, playlistId);
+        if ((playlistIds.length && now.duration) || at - current.since > 8000) void begin(current, now, playlistIds);
       } else if (playing && current.ticket && !current.done) {
         // Count real playback only: the song's own clock when it is visible, otherwise elapsed time.
         const moved = now.position !== null && last.position !== null ? (now.position - last.position) * 1000 : wall;
@@ -180,6 +238,7 @@
       tracked: !!(current && current.ticket),
       counted: !!(current && current.counted),
       reason: current ? current.reason : "",
+      playlist: current && current.ticket ? current.playlistName : "",
       percent: current && current.ticket && current.requiredMs ? Math.min(100, Math.floor((current.listenedMs / current.requiredMs) * 100)) : 0,
     };
     const signature = JSON.stringify(status);

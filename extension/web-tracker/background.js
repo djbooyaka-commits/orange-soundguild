@@ -50,17 +50,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       const site = new URL(sender.url).origin;
       const hello = await call({ action: "hello", key: String(message.key) }, site);
       if (!hello || !hello.ok) return respond({ ok: false, error: "Could not connect. Sign in and try again." });
-      await save({ key: String(message.key), site, username: hello.username || null });
+      await save({ key: String(message.key), site, username: hello.username || null, playlists: null, playlistsAt: 0 });
       await badge(null);
       return respond({ ok: true });
     }
     if (message.type === "disconnect") {
-      await new Promise((resolve) => chrome.storage.local.remove(["key", "site", "username", "now"], resolve));
+      await new Promise((resolve) => chrome.storage.local.remove(["key", "site", "username", "now", "playlists", "playlistsAt", "chosen"], resolve));
       await badge(null);
       return respond({ ok: true });
     }
     if (message.type === "start") {
-      const reply = await call({ action: "start", title: message.title, artist: message.artist || "", trackId: message.trackId || null, durationMs: message.durationMs || null, playlistId: message.playlistId || null });
+      const reply = await call({ action: "start", title: message.title, artist: message.artist || "", trackId: message.trackId || null, durationMs: message.durationMs || null, playlistIds: Array.isArray(message.playlistIds) ? message.playlistIds.slice(0, 8) : [] });
       return respond(reply);
     }
     if (message.type === "complete") {
@@ -71,8 +71,39 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       }
       return respond(reply);
     }
+    if (message.type === "playlists") {
+      const s = await stored(["playlists", "playlistsAt"]);
+      if (!message.fresh && Array.isArray(s.playlists) && Date.now() - Number(s.playlistsAt || 0) < 10 * 60 * 1000) return respond({ playlists: s.playlists });
+      const reply = await call({ action: "playlists" });
+      if (reply && Array.isArray(reply.playlists)) {
+        await save({ playlists: reply.playlists, playlistsAt: Date.now() });
+        return respond({ playlists: reply.playlists });
+      }
+      // Offline or a hiccup: the last list we had is better than none.
+      return respond({ playlists: Array.isArray(s.playlists) ? s.playlists : [], error: (reply && reply.error) || "offline" });
+    }
+    if (message.type === "open") {
+      const id = String(message.id || "");
+      if (!/^[A-Za-z0-9]{22}$/.test(id)) return respond({ ok: false });
+      // The Spotify tab reads this: it counts songs for this playlist and presses Play on it.
+      await save({ chosen: { id, name: String(message.name || "").slice(0, 200), at: Date.now(), play: true } });
+      const url = "https://open.spotify.com/playlist/" + id;
+      const { spotifyTab } = await stored(["spotifyTab"]);
+      const reused = await new Promise((resolve) => {
+        if (typeof spotifyTab !== "number") return resolve(false);
+        chrome.tabs.update(spotifyTab, { url, active: true }, (tab) => {
+          if (chrome.runtime.lastError || !tab) return resolve(false);
+          chrome.windows.update(tab.windowId, { focused: true }, () => void chrome.runtime.lastError);
+          resolve(true);
+        });
+      });
+      if (!reused) chrome.tabs.create({ url, active: true });
+      return respond({ ok: true });
+    }
     if (message.type === "status") {
-      await save({ now: { playing: !!message.playing, title: String(message.title || ""), artist: String(message.artist || ""), tracked: !!message.tracked, counted: !!message.counted, reason: String(message.reason || ""), percent: Number(message.percent) || 0, at: Date.now() } });
+      await save({ now: { playing: !!message.playing, title: String(message.title || ""), artist: String(message.artist || ""), tracked: !!message.tracked, counted: !!message.counted, reason: String(message.reason || ""), playlist: String(message.playlist || ""), percent: Number(message.percent) || 0, at: Date.now() } });
+      // Remember which tab holds Spotify, so a playlist picked in the list opens there.
+      if (sender.tab && typeof sender.tab.id === "number") await save({ spotifyTab: sender.tab.id });
       await badge(message);
       return respond({ ok: true });
     }

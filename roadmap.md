@@ -73,3 +73,4 @@
 - [ ] Web Player Tracker for Curator Spotify rooms (S.T. Rooms): not covered yet; those points need the playlist a song was played from.
 
 - [x] Web Player Tracker 1.1.0: points go only to the Spotify playlist being streamed, after 80% of the song; room card asks older trackers to update. 8 rule tests and stand-in page playlist detection passed; the real Spotify web player still needs a live listen.
+- [x] Web Player Tracker 1.2.0: toolbar button lists the member's room playlists (click opens, starts and tracks one); a wrong playlist guess is skipped instead of blocking the point. 11 rule tests, live playlist-list/start checks and stand-in page runs passed; the real Spotify web player still needs a live listen.

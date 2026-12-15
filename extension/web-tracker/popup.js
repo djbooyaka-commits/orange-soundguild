@@ -1,4 +1,4 @@
-chrome.storage.local.get(["key", "username", "now", "day", "count"], (s) => {
+chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen"], (s) => {
   const account = document.getElementById("account");
   const now = document.getElementById("now");
   const todayEl = document.getElementById("today");
@@ -17,9 +17,9 @@ chrome.storage.local.get(["key", "username", "now", "day", "count"], (s) => {
   if (!n || !n.title) now.textContent = "Play a room playlist on the Spotify web player. Keep that tab open.";
   else if (!n.playing) now.textContent = "Paused: " + n.title;
   else if (n.counted) now.textContent = "Counted: " + n.title;
-  else if (n.tracked) now.textContent = "Listening: " + n.title + " \u2014 " + (Number(n.percent) || 0) + "% of the way to counting (a song counts once 80% of it has played)";
-  else if (n.reason === "no_playlist") now.textContent = "Can't tell which playlist is playing. Open your room playlist in Spotify and press its green Play button.";
-  else if (n.reason === "playlist_not_in_rooms") now.textContent = "This playlist is not one of your room playlists, so it does not count.";
+  else if (n.tracked) now.textContent = "Listening: " + n.title + " \u2014 " + (Number(n.percent) || 0) + "% of the way to counting (a song counts once 80% of it has played)" + (n.playlist ? ". Playlist: " + n.playlist : "");
+  else if (n.reason === "no_playlist") now.textContent = "Can't tell which playlist is playing. Pick your playlist in the list below.";
+  else if (n.reason === "playlist_not_in_rooms") now.textContent = "This playlist is not one of your room playlists, so it does not count. Pick your playlist in the list below.";
   else if (n.reason === "not_on_playlist") now.textContent = n.title + " is not on this room playlist yet, so it does not count.";
   else if (n.reason === "lastfm_running") now.textContent = "Last.fm tracking is on, so Last.fm counts this song instead.";
   else if (n.reason === "hourly_limit") now.textContent = "Hourly limit reached. Songs count again soon.";
@@ -29,4 +29,46 @@ chrome.storage.local.get(["key", "username", "now", "day", "count"], (s) => {
   else now.textContent = "Checking " + n.title + "\u2026";
   const count = s.day === new Date().toISOString().slice(0, 10) ? Number(s.count) || 0 : 0;
   todayEl.textContent = count + " song" + (count === 1 ? "" : "s") + " counted today in this browser";
+
+  // The member's room playlists: one click opens the playlist in Spotify, starts it and tracks it.
+  const picker = document.getElementById("picker");
+  const list = document.getElementById("list");
+  const search = document.getElementById("search");
+  const note = document.getElementById("note");
+  picker.hidden = false;
+  open.style.display = "none";
+  let all = [];
+  const chosenId = s.chosen && s.chosen.id;
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    const shown = all.filter((p) => !q || p.name.toLowerCase().includes(q));
+    list.textContent = "";
+    for (const p of shown) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "pl" + (p.id === chosenId ? " on" : "");
+      b.textContent = p.name;
+      b.title = "Open and play " + p.name;
+      b.addEventListener("click", () => {
+        note.textContent = "Opening " + p.name + "\u2026";
+        chrome.runtime.sendMessage({ type: "open", id: p.id, name: p.name }, () => window.close());
+      });
+      list.appendChild(b);
+    }
+    if (!all.length) note.textContent = "No Spotify playlists in your rooms yet. Join a room on Orange Sound Guild first.";
+    else if (!shown.length) note.textContent = "No playlist matches that search.";
+    else note.textContent = "";
+  };
+  search.addEventListener("input", draw);
+  note.textContent = "Loading your playlists\u2026";
+  chrome.runtime.sendMessage({ type: "playlists" }, (reply) => {
+    if (chrome.runtime.lastError || !reply) {
+      note.textContent = "Could not load your playlists. Close this and try again.";
+      return;
+    }
+    all = Array.isArray(reply.playlists) ? reply.playlists : [];
+    search.hidden = all.length < 8;
+    draw();
+    if (!all.length && reply.error) note.textContent = "Could not load your playlists. Check your internet and try again.";
+  });
 });

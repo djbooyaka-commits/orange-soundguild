@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 type ExtensionStatus = { connected: boolean; username: string | null; version: string | null };
 
 /** Older trackers cannot tell which playlist is playing, so they no longer earn points. */
-const MIN_VERSION = [1, 1, 0] as const;
+const MIN_VERSION = [1, 2, 0] as const;
 const isOutdated = (version: string | null) => {
   const parts = (version ?? "0").split(".").map((n) => Number(n) || 0);
   for (let i = 0; i < MIN_VERSION.length; i++) {
@@ -99,7 +99,7 @@ export function WebTrackerCard() {
         <div className="mt-4 space-y-3">
           <p className="flex items-center gap-2 text-sm font-medium text-foreground">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-            Connected{status.username ? ` as @${status.username}` : ""}. Just play a room playlist on the Spotify web player.
+            Connected{status.username ? ` as @${status.username}` : ""}. Click the tracker button in your browser toolbar and pick a playlist.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button asChild size="sm">
@@ -112,8 +112,8 @@ export function WebTrackerCard() {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Open a room playlist in Spotify and press its Play button. The point goes to that playlist only, once 80% of
-            the song has played. Keep the Spotify tab open while you listen. If you also use Start tracking with Last.fm,
+            The tracker button lists your room playlists: click one and it opens in Spotify, starts playing and is
+            tracked. The point goes to that playlist only, once 80% of the song has played. Keep the Spotify tab open while you listen. If you also use Start tracking with Last.fm,
             Last.fm counts those plays instead, so nothing is counted twice.
           </p>
         </div>

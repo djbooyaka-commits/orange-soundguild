@@ -3,12 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <style>
-      body { font: 14px/1.45 system-ui, sans-serif; width: 300px; margin: 0; padding: 14px; color: #1f2937; background: #fff7ed; }
+      body { font: 14px/1.45 system-ui, sans-serif; width: 320px; margin: 0; padding: 14px; color: #1f2937; background: #fff7ed; }
       h1 { font-size: 15px; margin: 0 0 8px; color: #c2410c; }
       .box { background: #fff; border: 1px solid #fed7aa; border-radius: 10px; padding: 10px; margin-top: 8px; }
       .ok { color: #15803d; font-weight: 600; }
       .warn { color: #b91c1c; font-weight: 600; }
       .muted { color: #6b7280; font-size: 12px; }
+      h2 { font-size: 13px; margin: 12px 0 2px; }
+      #search { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 7px 9px; border: 1px solid #fed7aa; border-radius: 8px; font: inherit; }
+      #list { max-height: 260px; overflow-y: auto; margin-top: 6px; }
+      button.pl { display: block; width: 100%; text-align: left; margin: 0 0 5px; padding: 8px 10px; border: 1px solid #fed7aa; border-radius: 8px; background: #fff; color: #1f2937; font: inherit; cursor: pointer; }
+      button.pl:hover, button.pl:focus-visible { background: #ffedd5; border-color: #ea580c; }
+      button.pl.on { border-color: #ea580c; font-weight: 600; }
       a.button { display: block; text-align: center; margin-top: 10px; padding: 9px; border-radius: 8px; background: #ea580c; color: #fff; text-decoration: none; font-weight: 600; }
     </style>
   </head>
@@ -16,6 +22,13 @@
     <h1>OSG Web Player Tracker</h1>
     <div class="box"><div id="account"></div></div>
     <div class="box"><div id="now"></div><div id="today" class="muted"></div></div>
+    <div id="picker" hidden>
+      <h2>Play a room playlist</h2>
+      <div class="muted">Click one: it opens in Spotify, starts playing and is tracked.</div>
+      <input id="search" type="search" placeholder="Search playlists" aria-label="Search playlists" hidden />
+      <div id="list"></div>
+      <div id="note" class="muted" role="status"></div>
+    </div>
     <a id="open" class="button" target="_blank" rel="noreferrer" href="https://open.spotify.com/">Open Spotify web player</a>
     <script src="popup.js"></script>
   </body>

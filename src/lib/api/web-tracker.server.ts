@@ -122,21 +122,35 @@ export type TrackerSong = {
   artist: string;
   trackId: string | null;
   durationMs: number | null;
-  /** Spotify id of the playlist the web player says it is playing from. */
-  playlistId: string | null;
+  /**
+   * Spotify ids of the playlists the web player may be playing from, most certain first
+   * (what the player shows, then the playlist the member opened from the tracker).
+   */
+  playlistIds: string[];
 };
 
-/**
- * Called when a song starts in the web player. Hands back a ticket only when the song is
- * on the room playlist that is being streamed; the same song on another playlist earns nothing.
- */
-export async function startTrackerPlay(admin: any, userId: string, song: TrackerSong, nowMs = Date.now()) {
-  if (!song.playlistId || !SPOTIFY_ID.test(song.playlistId)) return { matched: false as const, reason: "no_playlist" as const };
-  const playlists = await streamedRoomPlaylists(admin, userId, song.playlistId);
-  if (playlists.length === 0) return { matched: false as const, reason: "playlist_not_in_rooms" as const };
-  const playlistIds = playlists.map((p) => p.id);
+/** The Spotify playlists of the member's rooms, for the tracker's "pick a playlist" list. */
+export async function listTrackerPlaylists(admin: any, userId: string) {
+  const rooms = await memberRoomIds(admin, userId);
+  if (rooms.length === 0) return [];
+  const [{ data: playlists }, { data: roomRows }] = await Promise.all([
+    admin.from("beta_room_playlists").select("spotify_playlist_id, name, room_id").in("room_id", rooms).order("name").limit(1000),
+    admin.from("beta_rooms").select("id, name").in("id", rooms).limit(500),
+  ]);
+  const roomName = new Map<string, string>((roomRows ?? []).map((r: any) => [r.id as string, String(r.name ?? "")]));
+  const seen = new Set<string>();
+  const out: { id: string; name: string; room: string }[] = [];
+  for (const p of playlists ?? []) {
+    const id = String(p.spotify_playlist_id ?? "");
+    // Only Spotify playlists can be opened in the Spotify web player.
+    if (!SPOTIFY_ID.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name: String(p.name ?? "").trim() || "Playlist", room: roomName.get(p.room_id) ?? "" });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
 
-  let trackId: string | null = null;
+async function songOnPlaylists(admin: any, playlistIds: string[], song: TrackerSong): Promise<string | null> {
   if (song.trackId && SPOTIFY_ID.test(song.trackId)) {
     const { data } = await admin
       .from("beta_room_tracks")
@@ -144,30 +158,61 @@ export async function startTrackerPlay(admin: any, userId: string, song: Tracker
       .in("playlist_id", playlistIds)
       .eq("spotify_track_id", song.trackId)
       .limit(1);
-    if (data?.length) trackId = song.trackId;
+    if (data?.length) return song.trackId;
   }
-  if (!trackId && song.title) {
-    const { data } = await admin
-      .from("beta_room_tracks")
-      .select("spotify_track_id, track_name, artist_name")
-      .in("playlist_id", playlistIds)
-      .ilike("track_name", likeExact(song.title))
-      .limit(50);
-    const hit = (data ?? []).find(
-      (t: any) =>
-        SPOTIFY_ID.test(t.spotify_track_id ?? "") &&
-        matchTrack(song.title, song.artist, t.track_name ?? "", t.artist_name ?? ""),
-    );
-    if (hit) trackId = hit.spotify_track_id as string;
-  }
-  if (!trackId) return { matched: false as const, reason: "not_on_playlist" as const };
+  if (!song.title) return null;
+  const { data } = await admin
+    .from("beta_room_tracks")
+    .select("spotify_track_id, track_name, artist_name")
+    .in("playlist_id", playlistIds)
+    .ilike("track_name", likeExact(song.title))
+    .limit(50);
+  const hit = (data ?? []).find(
+    (t: any) =>
+      SPOTIFY_ID.test(t.spotify_track_id ?? "") && matchTrack(song.title, song.artist, t.track_name ?? "", t.artist_name ?? ""),
+  );
+  return hit ? (hit.spotify_track_id as string) : null;
+}
 
-  const requiredMs = requiredListenMs(song.durationMs);
-  return {
-    matched: true as const,
-    requiredMs,
-    ticket: signPlayTicket({ userId, trackId, playlistId: song.playlistId, startMs: nowMs, requiredMs }),
-  };
+/**
+ * Called when a song starts in the web player. Hands back a ticket for one playlist only:
+ * the first of the playlists the player may be streaming that is a room playlist holding
+ * the song. The same song on any other playlist earns nothing.
+ */
+export async function startTrackerPlay(admin: any, userId: string, song: TrackerSong, nowMs = Date.now()) {
+  const candidates = [...new Set(song.playlistIds.filter((id) => SPOTIFY_ID.test(id)))].slice(0, 6);
+  if (candidates.length === 0) return { matched: false as const, reason: "no_playlist" as const };
+  const rooms = await memberRoomIds(admin, userId);
+  const { data } = rooms.length
+    ? await admin
+        .from("beta_room_playlists")
+        .select("id, spotify_playlist_id, name")
+        .in("room_id", rooms)
+        .in("spotify_playlist_id", candidates)
+        .limit(500)
+    : { data: [] };
+  const rows = (data ?? []) as { id: string; spotify_playlist_id: string; name: string | null }[];
+  if (rows.length === 0) return { matched: false as const, reason: "playlist_not_in_rooms" as const };
+
+  for (const candidate of candidates) {
+    const mine = rows.filter((r) => r.spotify_playlist_id === candidate);
+    if (mine.length === 0) continue;
+    const trackId = await songOnPlaylists(
+      admin,
+      mine.map((r) => r.id),
+      song,
+    );
+    if (!trackId) continue;
+    const requiredMs = requiredListenMs(song.durationMs);
+    return {
+      matched: true as const,
+      requiredMs,
+      playlistId: candidate,
+      playlistName: String(mine[0]?.name ?? "").trim(),
+      ticket: signPlayTicket({ userId, trackId, playlistId: candidate, startMs: nowMs, requiredMs }),
+    };
+  }
+  return { matched: false as const, reason: "not_on_playlist" as const };
 }
 
 /** Called once the song has played long enough. Awards the point to the streamed playlist only. */

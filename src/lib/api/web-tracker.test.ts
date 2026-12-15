@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   completeTrackerPlay,
+  listTrackerPlaylists,
   requiredListenMs,
   startTrackerPlay,
   signPlayTicket,
@@ -61,8 +62,9 @@ function fakeDb() {
     beta_room_members: [{ room_id: "room1", user_id: uid }],
     beta_rooms: [],
     beta_room_playlists: [
-      { id: "plA", room_id: "room1", spotify_playlist_id: playlist },
-      { id: "plB", room_id: "room1", spotify_playlist_id: otherPlaylist },
+      { id: "plA", room_id: "room1", spotify_playlist_id: playlist, name: "Alpha" },
+      { id: "plB", room_id: "room1", spotify_playlist_id: otherPlaylist, name: "Beta" },
+      { id: "plC", room_id: "room1", spotify_playlist_id: "ext-not-a-spotify-playlist", name: "YouTube list" },
     ],
     beta_room_tracks: [
       { room_id: "room1", playlist_id: "plA", spotify_track_id: track, track_name: "Song", artist_name: "Artist" },
@@ -101,7 +103,7 @@ function fakeDb() {
 test("the point goes only to the playlist being streamed, not to another playlist holding the same song", async () => {
   const { admin, saved } = fakeDb();
   const song = { title: "Song", artist: "Artist", trackId: track, durationMs: 200_000 };
-  const start = await startTrackerPlay(admin, uid, { ...song, playlistId: otherPlaylist }, 1_000_000);
+  const start = await startTrackerPlay(admin, uid, { ...song, playlistIds: [otherPlaylist] }, 1_000_000);
   assert.equal(start.matched, true);
   if (!start.matched) return;
   const done = await completeTrackerPlay(admin, uid, start.ticket, 1_000_000 + 160_000);
@@ -112,17 +114,50 @@ test("the point goes only to the playlist being streamed, not to another playlis
 test("no point without a known playlist, for a playlist outside the member's rooms, or for a song not on the streamed playlist", async () => {
   const { admin } = fakeDb();
   const song = { title: "Only B", artist: "Artist", trackId: "ONLYONB890123456789012", durationMs: 200_000 };
-  assert.equal((await startTrackerPlay(admin, uid, { ...song, playlistId: null })).reason, "no_playlist");
-  assert.equal((await startTrackerPlay(admin, uid, { ...song, playlistId: "NOTMINE890123456789012" })).reason, "playlist_not_in_rooms");
-  assert.equal((await startTrackerPlay(admin, uid, { ...song, playlistId: playlist })).reason, "not_on_playlist");
+  assert.equal((await startTrackerPlay(admin, uid, { ...song, playlistIds: [] })).reason, "no_playlist");
+  assert.equal((await startTrackerPlay(admin, uid, { ...song, playlistIds: ["NOTMINE890123456789012"] })).reason, "playlist_not_in_rooms");
+  assert.equal((await startTrackerPlay(admin, uid, { ...song, playlistIds: [playlist] })).reason, "not_on_playlist");
 });
 
 test("a play redeemed before 80% of the song has passed earns nothing", async () => {
   const { admin, saved } = fakeDb();
-  const start = await startTrackerPlay(admin, uid, { title: "Song", artist: "Artist", trackId: track, durationMs: 200_000, playlistId: playlist }, 1_000_000);
+  const start = await startTrackerPlay(admin, uid, { title: "Song", artist: "Artist", trackId: track, durationMs: 200_000, playlistIds: [playlist] }, 1_000_000);
   assert.equal(start.matched, true);
   if (!start.matched) return;
   const early = await completeTrackerPlay(admin, uid, start.ticket, 1_000_000 + 159_000);
   assert.equal(early.reason, "too_early");
   assert.equal(saved.length, 0);
+});
+
+test("a wrong guess about the playlist is skipped: the point goes to the first room playlist that holds the song", async () => {
+  const { admin, saved } = fakeDb();
+  const song = { title: "Only B", artist: "Artist", trackId: "ONLYONB890123456789012", durationMs: 200_000 };
+  // The player pointed at a playlist outside the room, then at one without the song, then at the right one.
+  const start = await startTrackerPlay(admin, uid, { ...song, playlistIds: ["NOTMINE890123456789012", playlist, otherPlaylist] }, 1_000_000);
+  assert.equal(start.matched, true);
+  if (!start.matched) return;
+  assert.equal(start.playlistId, otherPlaylist);
+  assert.equal(start.playlistName, "Beta");
+  const done = await completeTrackerPlay(admin, uid, start.ticket, 1_000_000 + 160_000);
+  assert.equal(done.credited, 1);
+  assert.deepEqual(saved.map((r) => r.playlist_id), ["plB"]);
+});
+
+test("a song on two room playlists is credited to the one listed first, never to both", async () => {
+  const { admin, saved } = fakeDb();
+  const song = { title: "Song", artist: "Artist", trackId: track, durationMs: 200_000 };
+  const start = await startTrackerPlay(admin, uid, { ...song, playlistIds: [playlist, otherPlaylist] }, 1_000_000);
+  assert.equal(start.matched, true);
+  if (!start.matched) return;
+  await completeTrackerPlay(admin, uid, start.ticket, 1_000_000 + 160_000);
+  assert.deepEqual(saved.map((r) => r.playlist_id), ["plA"]);
+});
+
+test("the tracker's playlist list holds only the member's Spotify room playlists", async () => {
+  const { admin } = fakeDb();
+  assert.deepEqual(
+    (await listTrackerPlaylists(admin, uid)).map((p) => p.id),
+    [playlist, otherPlaylist],
+  );
+  assert.deepEqual(await listTrackerPlaylists(admin, "99999999-2222-3333-4444-555555555555"), []);
 });
