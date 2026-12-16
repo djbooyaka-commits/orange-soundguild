@@ -17,7 +17,7 @@ chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen"], (
   if (!n || !n.title) now.textContent = "Play a room playlist on the Spotify web player. Keep that tab open.";
   else if (!n.playing) now.textContent = "Paused: " + n.title;
   else if (n.counted) now.textContent = "Counted: " + n.title;
-  else if (n.tracked) now.textContent = "Listening: " + n.title + " \u2014 " + (Number(n.percent) || 0) + "% of the way to counting (a song counts once 80% of it has played)" + (n.playlist ? ". Playlist: " + n.playlist : "");
+  else if (n.tracked) now.textContent = "Listening: " + n.title + " \u2014 " + (Number(n.percent) || 0) + "% of the way to counting (a song counts once 100% of it has played)" + (n.playlist ? ". Playlist: " + n.playlist : "");
   else if (n.reason === "no_playlist") now.textContent = "Can't tell which playlist is playing. Pick your playlist in the list below.";
   else if (n.reason === "playlist_not_in_rooms") now.textContent = "This playlist is not one of your room playlists, so it does not count. Pick your playlist in the list below.";
   else if (n.reason === "not_on_playlist") now.textContent = n.title + " is not on this room playlist yet, so it does not count.";
@@ -41,14 +41,23 @@ chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen"], (
   const chosenId = s.chosen && s.chosen.id;
   const draw = () => {
     const q = search.value.trim().toLowerCase();
-    const shown = all.filter((p) => !q || p.name.toLowerCase().includes(q));
+    const shown = all
+      .filter((p) => !q || p.name.toLowerCase().includes(q))
+      .sort((a, b) => (Number(b.points) || 0) - (Number(a.points) || 0) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
     list.textContent = "";
     for (const p of shown) {
+      const points = Math.max(0, Number(p.points) || 0);
       const b = document.createElement("button");
       b.type = "button";
       b.className = "pl" + (p.id === chosenId ? " on" : "");
-      b.textContent = p.name;
-      b.title = "Open and play " + p.name;
+      b.title = "Open and play " + p.name + " — " + points + " points earned";
+      const name = document.createElement("span");
+      name.className = "pl-name";
+      name.textContent = p.name;
+      const earned = document.createElement("span");
+      earned.className = "pl-points" + (points > 0 ? " has-points" : "");
+      earned.textContent = points + " pts";
+      b.append(name, earned);
       b.addEventListener("click", () => {
         note.textContent = "Opening " + p.name + "\u2026";
         chrome.runtime.sendMessage({ type: "open", id: p.id, name: p.name }, () => window.close());

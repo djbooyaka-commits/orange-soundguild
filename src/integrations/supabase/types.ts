@@ -2947,6 +2947,13 @@ export type Database = {
           spent: number
         }[]
       }
+      beta_tracker_playlist_points: {
+        Args: { p_playlist_ids: string[]; p_user_id: string }
+        Returns: {
+          playlist_id: string
+          points: number
+        }[]
+      }
       can_use_osg_artists: {
         Args: Record<PropertyKey, never>
         Returns: boolean

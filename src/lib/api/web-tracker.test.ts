@@ -97,7 +97,16 @@ function fakeDb() {
     };
     return q;
   };
-  return { admin: { from }, saved };
+  const rpc = (name: string, args: { p_user_id: string; p_playlist_ids: string[] }) => {
+    assert.equal(name, "beta_tracker_playlist_points");
+    assert.equal(args.p_user_id, uid);
+    const points: Record<string, number> = { plA: 2, plB: 7 };
+    return Promise.resolve({
+      data: args.p_playlist_ids.map((playlist_id) => ({ playlist_id, points: points[playlist_id] ?? 0 })),
+      error: null,
+    });
+  };
+  return { admin: { from, rpc }, saved };
 }
 
 test("the point goes only to the playlist being streamed, not to another playlist holding the same song", async () => {
@@ -153,11 +162,14 @@ test("a song on two room playlists is credited to the one listed first, never to
   assert.deepEqual(saved.map((r) => r.playlist_id), ["plA"]);
 });
 
-test("the tracker's playlist list holds only the member's Spotify room playlists", async () => {
+test("the tracker's playlist list shows the member's points and puts earning playlists first", async () => {
   const { admin } = fakeDb();
   assert.deepEqual(
-    (await listTrackerPlaylists(admin, uid)).map((p) => p.id),
-    [playlist, otherPlaylist],
+    (await listTrackerPlaylists(admin, uid)).map((p) => ({ id: p.id, points: p.points })),
+    [
+      { id: otherPlaylist, points: 7 },
+      { id: playlist, points: 2 },
+    ],
   );
   assert.deepEqual(await listTrackerPlaylists(admin, "99999999-2222-3333-4444-555555555555"), []);
 });

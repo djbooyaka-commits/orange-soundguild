@@ -129,25 +129,50 @@ export type TrackerSong = {
   playlistIds: string[];
 };
 
-/** The Spotify playlists of the member's rooms, for the tracker's "pick a playlist" list. */
+/** The Spotify playlists of the member's rooms, with that member's earned points on each one. */
 export async function listTrackerPlaylists(admin: any, userId: string) {
   const rooms = await memberRoomIds(admin, userId);
   if (rooms.length === 0) return [];
   const [{ data: playlists }, { data: roomRows }] = await Promise.all([
-    admin.from("beta_room_playlists").select("spotify_playlist_id, name, room_id").in("room_id", rooms).order("name").limit(1000),
+    admin.from("beta_room_playlists").select("id, spotify_playlist_id, name, room_id").in("room_id", rooms).order("name").limit(1000),
     admin.from("beta_rooms").select("id, name").in("id", rooms).limit(500),
   ]);
   const roomName = new Map<string, string>((roomRows ?? []).map((r: any) => [r.id as string, String(r.name ?? "")]));
-  const seen = new Set<string>();
-  const out: { id: string; name: string; room: string }[] = [];
-  for (const p of playlists ?? []) {
-    const id = String(p.spotify_playlist_id ?? "");
-    // Only Spotify playlists can be opened in the Spotify web player.
-    if (!SPOTIFY_ID.test(id) || seen.has(id)) continue;
-    seen.add(id);
-    out.push({ id, name: String(p.name ?? "").trim() || "Playlist", room: roomName.get(p.room_id) ?? "" });
+  // Only Spotify playlists can be opened in the Spotify web player.
+  const spotifyPlaylists = (playlists ?? []).filter((p: any) => SPOTIFY_ID.test(String(p.spotify_playlist_id ?? "")));
+  const roomPlaylistIds = [...new Set<string>(spotifyPlaylists.map((p: any) => String(p.id)))];
+  // One SQL call reuses the room's exact earned-points calculation instead of truncating play rows.
+  const { data: pointRows, error: pointsError } = roomPlaylistIds.length
+    ? await admin.rpc("beta_tracker_playlist_points", { p_user_id: userId, p_playlist_ids: roomPlaylistIds })
+    : { data: [], error: null };
+  if (pointsError) throw new Error("Could not load playlist points");
+  const pointsByRoomPlaylist = new Map<string, number>(
+    (pointRows ?? []).map((r: any) => [String(r.playlist_id), Number(r.points) || 0]),
+  );
+  const pointsBySpotifyPlaylist = new Map<string, number>();
+  for (const p of spotifyPlaylists) {
+    const id = String(p.spotify_playlist_id);
+    pointsBySpotifyPlaylist.set(
+      id,
+      (pointsBySpotifyPlaylist.get(id) ?? 0) + (pointsByRoomPlaylist.get(String(p.id)) ?? 0),
+    );
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  const seen = new Set<string>();
+  const out: { id: string; name: string; room: string; points: number }[] = [];
+  for (const p of spotifyPlaylists) {
+    const id = String(p.spotify_playlist_id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name: String(p.name ?? "").trim() || "Playlist",
+      room: roomName.get(p.room_id) ?? "",
+      points: pointsBySpotifyPlaylist.get(id) ?? 0,
+    });
+  }
+  return out.sort(
+    (a, b) => b.points - a.points || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+  );
 }
 
 async function songOnPlaylists(admin: any, playlistIds: string[], song: TrackerSong): Promise<string | null> {

@@ -113,7 +113,7 @@ export function WebTrackerCard() {
           </div>
           <p className="text-xs text-muted-foreground">
             The tracker button lists your room playlists: click one and it opens in Spotify, starts playing and is
-            tracked. The point goes to that playlist only, once 80% of the song has played. Keep the Spotify tab open while you listen. If you also use Start tracking with Last.fm,
+            tracked. The point goes to that playlist only, once 100% of the song has played. Keep the Spotify tab open while you listen. If you also use Start tracking with Last.fm,
             Last.fm counts those plays instead, so nothing is counted twice.
           </p>
         </div>

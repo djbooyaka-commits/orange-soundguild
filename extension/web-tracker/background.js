@@ -67,7 +67,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       const reply = await call({ action: "complete", ticket: message.ticket });
       if (reply && Number(reply.credited) > 0) {
         const s = await stored(["day", "count"]);
-        await save({ day: today(), count: (s.day === today() ? Number(s.count) || 0 : 0) + 1 });
+        // Refresh the playlist totals the next time the toolbar popup opens.
+        await save({ day: today(), count: (s.day === today() ? Number(s.count) || 0 : 0) + 1, playlistsAt: 0 });
       }
       return respond(reply);
     }

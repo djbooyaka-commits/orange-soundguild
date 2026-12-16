@@ -12,9 +12,12 @@
       h2 { font-size: 13px; margin: 12px 0 2px; }
       #search { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 7px 9px; border: 1px solid #fed7aa; border-radius: 8px; font: inherit; }
       #list { max-height: 260px; overflow-y: auto; margin-top: 6px; }
-      button.pl { display: block; width: 100%; text-align: left; margin: 0 0 5px; padding: 8px 10px; border: 1px solid #fed7aa; border-radius: 8px; background: #fff; color: #1f2937; font: inherit; cursor: pointer; }
+      button.pl { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; text-align: left; margin: 0 0 5px; padding: 8px 10px; border: 1px solid #fed7aa; border-radius: 8px; background: #fff; color: #1f2937; font: inherit; cursor: pointer; }
       button.pl:hover, button.pl:focus-visible { background: #ffedd5; border-color: #ea580c; }
       button.pl.on { border-color: #ea580c; font-weight: 600; }
+      .pl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .pl-points { padding: 1px 7px; border-radius: 999px; background: #f3f4f6; color: #6b7280; font-size: 12px; font-weight: 600; white-space: nowrap; }
+      .pl-points.has-points { background: #ea580c; color: #fff; }
       a.button { display: block; text-align: center; margin-top: 10px; padding: 9px; border-radius: 8px; background: #ea580c; color: #fff; text-decoration: none; font-weight: 600; }
     </style>
   </head>
@@ -24,7 +27,7 @@
     <div class="box"><div id="now"></div><div id="today" class="muted"></div></div>
     <div id="picker" hidden>
       <h2>Play a room playlist</h2>
-      <div class="muted">Click one: it opens in Spotify, starts playing and is tracked.</div>
+      <div class="muted">Click one: it opens in Spotify, starts playing and is tracked. Your earned points are on the right.</div>
       <input id="search" type="search" placeholder="Search playlists" aria-label="Search playlists" hidden />
       <div id="list"></div>
       <div id="note" class="muted" role="status"></div>
