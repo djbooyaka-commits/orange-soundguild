@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  applePlaylistId,
   completeTrackerPlay,
   listTrackerPlaylists,
   requiredListenMs,
@@ -57,7 +58,7 @@ test("a ticket edited to credit a different playlist is rejected", () => {
 });
 
 // A tiny stand-in for the database: one room where the same song sits on two playlists.
-function fakeDb() {
+function fakeDb(apple = false) {
   const tables: Record<string, any[]> = {
     beta_room_members: [{ room_id: "room1", user_id: uid }],
     beta_rooms: [],
@@ -74,6 +75,10 @@ function fakeDb() {
     beta_stream_points: [],
     beta_playlist_tracking_sessions: [],
   };
+  if (apple) {
+    tables["beta_room_playlists"]!.push({ id: "plApple", room_id: "room1", platform: "apple_music", spotify_playlist_id: "ext-room-playlist", name: "Apple list", external_url: "https://music.apple.com/ph/playlist/apple-list/pl.u-Apple123" });
+    tables["beta_room_tracks"]!.push({ room_id: "room1", playlist_id: "plApple", spotify_track_id: "ext:artist|song", track_name: "Song", artist_name: "Artist" });
+  }
   const saved: any[] = [];
   const from = (name: string) => {
     let rows = [...(tables[name] ?? [])];
@@ -83,14 +88,16 @@ function fakeDb() {
       neq: (c: string, v: unknown) => ((rows = rows.filter((r) => r[c] !== v)), q),
       in: (c: string, v: unknown[]) => ((rows = rows.filter((r) => v.includes(r[c]))), q),
       is: (c: string, v: unknown) => ((rows = rows.filter((r) => (r[c] ?? null) === v)), q),
-      gt: () => ((rows = []), q),
-      gte: () => ((rows = []), q),
+      gt: (c: string, v: string) => ((rows = rows.filter((r) => r[c] > v)), q),
+      gte: (c: string, v: string) => ((rows = rows.filter((r) => r[c] >= v)), q),
       ilike: () => q,
       order: () => q,
       limit: () => q,
       upsert: (r: any[]) => {
-        saved.push(...r);
-        rows = r.map((_, i) => ({ id: String(i) }));
+        const inserted = r.filter((row) => !(tables[name] ?? []).some((old) => old.room_id === row.room_id && old.user_id === row.user_id && old.spotify_track_id === row.spotify_track_id && old.played_at === row.played_at));
+        saved.push(...inserted);
+        tables[name]!.push(...inserted);
+        rows = inserted.map((_, i) => ({ id: String(i) }));
         return q;
       },
       then: (ok: (v: { data: any[]; error: null }) => unknown) => Promise.resolve({ data: rows, error: null }).then(ok),
@@ -106,7 +113,7 @@ function fakeDb() {
       error: null,
     });
   };
-  return { admin: { from, rpc }, saved };
+  return { admin: { from, rpc }, saved, tables };
 }
 
 test("the point goes only to the playlist being streamed, not to another playlist holding the same song", async () => {
@@ -172,4 +179,82 @@ test("the tracker's playlist list shows the member's points and puts earning pla
     ],
   );
   assert.deepEqual(await listTrackerPlaylists(admin, "99999999-2222-3333-4444-555555555555"), []);
+});
+
+
+const appleSong = { title: "Song", artist: "Artist", trackId: null, durationMs: 200_000, playlistIds: ["pl.u-Apple123"], platform: "apple_music" as const };
+test("Apple room links accept only Apple Music playlist URLs", () => {
+  assert.equal(applePlaylistId("https://music.apple.com/ph/playlist/name/pl.u-Apple123"), "pl.u-Apple123");
+  assert.equal(applePlaylistId("https://music.apple.com.evil.test/ph/playlist/name/pl.u-Apple123"), null);
+  assert.equal(applePlaylistId("https://music.apple.com/ph/album/name/123"), null);
+});
+test("Apple playlists appear with points and the exact room link", async () => {
+  const { admin } = fakeDb(true);
+  const lists = await listTrackerPlaylists(admin, uid);
+  const apple = lists.find((p) => p.platform === "apple_music");
+  assert.equal(apple?.id, "pl.u-Apple123");
+  assert.equal(apple?.url, "https://music.apple.com/ph/playlist/apple-list/pl.u-Apple123");
+  assert.equal(apple?.points, 0);
+  assert.equal(lists[0]?.points, 7);
+});
+test("Apple plays match existing external track keys and credit only the streamed Apple playlist", async () => {
+  const { admin, saved } = fakeDb(true);
+  const start = await startTrackerPlay(admin, uid, appleSong, 1_000_000);
+  assert.equal(start.matched, true);
+  if (!start.matched) return;
+  assert.equal(verifyPlayTicket(start.ticket)?.trackId, "ext:artist|song");
+  assert.equal(verifyPlayTicket(start.ticket)?.platform, "apple_music");
+  assert.equal((await completeTrackerPlay(admin, uid, start.ticket, 1_160_000)).credited, 1);
+  assert.deepEqual(saved.map((r) => [r.playlist_id, r.source]), [["plApple", "web_extension:apple_music"]]);
+  assert.equal((await completeTrackerPlay(admin, uid, start.ticket, 1_161_000)).credited, 0);
+});
+test("an Apple ticket's platform or playlist cannot be changed", () => {
+  const ticket = signPlayTicket({ userId: uid, trackId: "ext:artist|song.with.periods", playlistId: "pl.u-Apple123", platform: "apple_music", startMs: 1_000_000, requiredMs: 160_000 });
+  assert.ok(verifyPlayTicket(ticket));
+  const [v, payload, sig] = ticket.split(".");
+  const edited = Buffer.from(Buffer.from(payload!, "base64url").toString().replace("apple_music", "spotify")).toString("base64url");
+  assert.equal(verifyPlayTicket(`${v}.${edited}.${sig}`), null);
+});
+test("Spotify and Apple Music can count during the same interval", async () => {
+  const { admin, saved } = fakeDb(true);
+  const spotify = await startTrackerPlay(admin, uid, { title: "Song", artist: "Artist", trackId: track, durationMs: 200_000, playlistIds: [playlist] }, 1_000_000);
+  const apple = await startTrackerPlay(admin, uid, appleSong, 1_001_000);
+  assert.ok(spotify.matched && apple.matched);
+  if (!spotify.matched || !apple.matched) return;
+  assert.equal((await completeTrackerPlay(admin, uid, spotify.ticket, 1_160_000)).credited, 1);
+  assert.equal((await completeTrackerPlay(admin, uid, apple.ticket, 1_161_000)).credited, 1);
+  assert.equal(saved.length, 2);
+});
+test("overlapping songs on the same platform are still refused", async () => {
+  const { admin } = fakeDb(true);
+  const first = await startTrackerPlay(admin, uid, appleSong, 1_000_000);
+  const second = await startTrackerPlay(admin, uid, appleSong, 1_001_000);
+  assert.ok(first.matched && second.matched);
+  if (!first.matched || !second.matched) return;
+  await completeTrackerPlay(admin, uid, first.ticket, 1_160_000);
+  assert.equal((await completeTrackerPlay(admin, uid, second.ticket, 1_161_000)).reason, "overlap");
+});
+test("Last.fm sessions block only the matching service", async () => {
+  const { admin, tables } = fakeDb(true);
+  tables["beta_playlist_tracking_sessions"]!.push({ id: "session", user_id: uid, playlist_id: "plA", stopped_at: null });
+  const apple = await startTrackerPlay(admin, uid, appleSong, 1_000_000);
+  const spotify = await startTrackerPlay(admin, uid, { title: "Song", artist: "Artist", trackId: track, durationMs: 200_000, playlistIds: [playlist] }, 1_000_000);
+  assert.ok(apple.matched && spotify.matched);
+  if (!apple.matched || !spotify.matched) return;
+  assert.equal((await completeTrackerPlay(admin, uid, apple.ticket, 1_160_000)).credited, 1);
+  assert.equal((await completeTrackerPlay(admin, uid, spotify.ticket, 1_160_000)).reason, "lastfm_running");
+});
+test("Apple cannot earn a Spotify playlist point, and an unknown Apple song earns nothing", async () => {
+  const { admin } = fakeDb(true);
+  assert.equal((await startTrackerPlay(admin, uid, { ...appleSong, playlistIds: [playlist] })).reason, "no_playlist");
+  assert.equal((await startTrackerPlay(admin, uid, { ...appleSong, title: "Unknown song" })).reason, "not_on_playlist");
+});
+
+test("the existing 40-play hourly cap stays shared across services", async () => {
+  const { admin, tables } = fakeDb(true);
+  for (let i = 0; i < 40; i++) tables["beta_stream_points"]!.push({ user_id: uid, source: "web_extension", played_at: new Date(900_000 - i * 1000).toISOString() });
+  const apple = await startTrackerPlay(admin, uid, appleSong, 1_000_000);
+  assert.ok(apple.matched);
+  if (!apple.matched) return;
+  assert.equal((await completeTrackerPlay(admin, uid, apple.ticket, 1_160_000)).reason, "hourly_limit");
 });

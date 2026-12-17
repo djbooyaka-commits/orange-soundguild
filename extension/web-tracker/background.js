@@ -55,12 +55,12 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return respond({ ok: true });
     }
     if (message.type === "disconnect") {
-      await new Promise((resolve) => chrome.storage.local.remove(["key", "site", "username", "now", "playlists", "playlistsAt", "chosen"], resolve));
+      await new Promise((resolve) => chrome.storage.local.remove(["key", "site", "username", "now", "playlists", "playlistsAt", "chosen", "chosenApple", "nowApple", "spotifyTab", "appleTab"], resolve));
       await badge(null);
       return respond({ ok: true });
     }
     if (message.type === "start") {
-      const reply = await call({ action: "start", title: message.title, artist: message.artist || "", trackId: message.trackId || null, durationMs: message.durationMs || null, playlistIds: Array.isArray(message.playlistIds) ? message.playlistIds.slice(0, 8) : [] });
+      const reply = await call({ action: "start", title: message.title, artist: message.artist || "", trackId: message.trackId || null, durationMs: message.durationMs || null, platform: message.platform === "apple_music" ? "apple_music" : "spotify", playlistIds: Array.isArray(message.playlistIds) ? message.playlistIds.slice(0, 8) : [] });
       return respond(reply);
     }
     if (message.type === "complete") {
@@ -85,11 +85,24 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     }
     if (message.type === "open") {
       const id = String(message.id || "");
-      if (!/^[A-Za-z0-9]{22}$/.test(id)) return respond({ ok: false });
-      // The Spotify tab reads this: it counts songs for this playlist and presses Play on it.
-      await save({ chosen: { id, name: String(message.name || "").slice(0, 200), at: Date.now(), play: true } });
-      const url = "https://open.spotify.com/playlist/" + id;
-      const { spotifyTab } = await stored(["spotifyTab"]);
+      const platform = message.platform === "apple_music" ? "apple_music" : "spotify";
+      let url;
+      if (platform === "apple_music") {
+        try {
+          const u = new URL(String(message.url || ""));
+          if (u.protocol !== "https:" || u.hostname !== "music.apple.com" || !u.pathname.includes("/playlist/") ||
+              u.pathname.split("/").pop() !== id || !/^pl\.[A-Za-z0-9.-]+$/.test(id)) return respond({ ok: false });
+          url = u.href;
+        } catch (_) { return respond({ ok: false }); }
+      } else {
+        if (!/^[A-Za-z0-9]{22}$/.test(id)) return respond({ ok: false });
+        url = "https://open.spotify.com/playlist/" + id;
+      }
+      const chosenKey = platform === "apple_music" ? "chosenApple" : "chosen";
+      await save({ [chosenKey]: { id, name: String(message.name || "").slice(0, 200), at: Date.now(), play: true } });
+      const tabKey = platform === "apple_music" ? "appleTab" : "spotifyTab";
+      const state = await stored([tabKey]);
+      const spotifyTab = state[tabKey];
       const reused = await new Promise((resolve) => {
         if (typeof spotifyTab !== "number") return resolve(false);
         chrome.tabs.update(spotifyTab, { url, active: true }, (tab) => {
@@ -102,10 +115,18 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return respond({ ok: true });
     }
     if (message.type === "status") {
-      await save({ now: { playing: !!message.playing, title: String(message.title || ""), artist: String(message.artist || ""), tracked: !!message.tracked, counted: !!message.counted, reason: String(message.reason || ""), playlist: String(message.playlist || ""), percent: Number(message.percent) || 0, at: Date.now() } });
-      // Remember which tab holds Spotify, so a playlist picked in the list opens there.
-      if (sender.tab && typeof sender.tab.id === "number") await save({ spotifyTab: sender.tab.id });
-      await badge(message);
+      // Each platform has its own status; an idle tab must not overwrite an actively playing tab.
+      const platform = message.platform === "apple_music" ? "apple_music" : "spotify";
+      if (!sender.url || new URL(sender.url).hostname !== (platform === "apple_music" ? "music.apple.com" : "open.spotify.com")) return respond({ ok: false });
+      const statusKey = platform === "apple_music" ? "nowApple" : "now";
+      const previous = await stored([statusKey]);
+      const old = previous[statusKey];
+      if (old && old.playing && Date.now() - old.at < 15000 && !message.playing && old.tabId !== sender.tab?.id) return respond({ ok: true });
+      const state = { playing: !!message.playing, title: String(message.title || ""), artist: String(message.artist || ""), tracked: !!message.tracked, counted: !!message.counted, reason: String(message.reason || ""), playlist: String(message.playlist || ""), percent: Number(message.percent) || 0, at: Date.now(), tabId: sender.tab?.id };
+      await save({ [statusKey]: state });
+      if (sender.tab && typeof sender.tab.id === "number") await save({ [platform === "apple_music" ? "appleTab" : "spotifyTab"]: sender.tab.id });
+      const both = await stored(["now", "nowApple"]);
+      await badge([both.now, both.nowApple].find((n) => n && n.playing && n.tracked && Date.now() - n.at < 15000) || state);
       return respond({ ok: true });
     }
     respond(null);
@@ -113,5 +134,5 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   return true; // the reply is sent after the network call
 });
 
-chrome.runtime.onInstalled.addListener(() => void badge(null));
+chrome.runtime.onInstalled.addListener(() => { void save({ playlistsAt: 0 }); void badge(null); });
 chrome.runtime.onStartup.addListener(() => void badge(null));

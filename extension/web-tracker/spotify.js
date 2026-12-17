@@ -158,6 +158,7 @@
     play.askedFor = playlistIds.join(",");
     const reply = await ask({
       type: "start",
+      platform: "spotify",
       title: now.title,
       artist: now.artist,
       trackId: trackIdFromBar(),
@@ -232,6 +233,7 @@
     // Tell the toolbar button only when something changed, or every 10 seconds.
     const status = {
       type: "status",
+      platform: "spotify",
       playing,
       title: now.title,
       artist: now.artist,

@@ -13,13 +13,14 @@ const Body = z.discriminatedUnion("action", [
     key: z.string().min(20).max(400),
     title: z.string().trim().min(1).max(300),
     artist: z.string().trim().max(300).default(""),
+    platform: z.enum(["spotify", "apple_music"]).default("spotify"),
     trackId: z.string().regex(/^[A-Za-z0-9]{22}$/).nullish(),
     durationMs: z.number().int().min(0).max(4 * 60 * 60 * 1000).nullish(),
     playlistId: z.string().regex(/^[A-Za-z0-9]{22}$/).nullish(),
-    playlistIds: z.array(z.string().regex(/^[A-Za-z0-9]{22}$/)).max(8).nullish(),
+    playlistIds: z.array(z.string().max(150).regex(/^(?:[A-Za-z0-9]{22}|pl\.[A-Za-z0-9.-]+)$/)).max(8).nullish(),
   }),
   z.object({ action: z.literal("playlists"), key: z.string().min(20).max(400) }),
-  z.object({ action: z.literal("complete"), key: z.string().min(20).max(400), ticket: z.string().min(20).max(600) }),
+  z.object({ action: z.literal("complete"), key: z.string().min(20).max(400), ticket: z.string().min(20).max(1400) }),
 ]);
 
 export const Route = createFileRoute("/api/public/web-tracker")({
@@ -41,6 +42,7 @@ export const Route = createFileRoute("/api/public/web-tracker")({
           if (d.action === "start") {
             return json(
               await tracker.startTrackerPlay(supabaseAdmin, userId, {
+                platform: d.platform,
                 title: d.title,
                 artist: d.artist,
                 trackId: d.trackId ?? null,

@@ -73,8 +73,8 @@ export function WebTrackerCard() {
         <div className="min-w-0">
           <h2 className="font-semibold">Web Player Tracker — no Last.fm needed</h2>
           <p className="text-sm text-muted-foreground">
-            A small add-on for Chrome, Edge, Brave or Opera. It counts the songs you play on the Spotify web player toward
-            this room's Spotify playlists. No Start or Stop button to remember.
+            A small add-on for Chrome, Edge, Brave or Opera. It counts the songs you play on the Spotify and Apple Music web players toward
+            this room's matching playlists. No Start or Stop button to remember.
           </p>
         </div>
       </div>
@@ -85,7 +85,7 @@ export function WebTrackerCard() {
           <p className="mt-1 text-muted-foreground">
             Download the new version, extract it over the old <strong>osg-web-tracker</strong> folder, then press the
             reload arrow on the tracker in <code className="rounded bg-muted px-1">chrome://extensions</code> and refresh
-            your Spotify tab.
+            your Spotify and Apple Music tabs.
           </p>
           <Button asChild size="sm" className="mt-2">
             <a href="/downloads/osg-web-tracker.zip" download="osg-web-tracker.zip">
@@ -112,8 +112,8 @@ export function WebTrackerCard() {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            The tracker button lists your room playlists: click one and it opens in Spotify, starts playing and is
-            tracked. The point goes to that playlist only, once 100% of the song has played. Keep the Spotify tab open while you listen. If you also use Start tracking with Last.fm,
+            The tracker button lists your room playlists: click one and it opens in its web player and is
+            tracked. On Apple Music, sign in and press Play if needed. One Spotify tab and one Apple Music tab can count together. The point goes to that playlist only, once 100% of the song has played. Keep each player tab open while you listen. If you also use Start tracking with Last.fm,
             Last.fm counts those plays instead, so nothing is counted twice.
           </p>
         </div>
@@ -149,7 +149,7 @@ export function WebTrackerCard() {
             </ol>
           )}
           <p className="text-xs text-muted-foreground">
-            Works on Windows, Mac and Chromebook. It reads only the song showing in the Spotify web player — never your
+            Works on Windows, Mac and Chromebook. It reads only the song showing in the Spotify or Apple Music web player — never your
             password or other tabs.
           </p>
         </div>

@@ -37,3 +37,5 @@
 
 - Native Windows Spotify Helper source and packaging rules live in desktop/spotify-helper/AGENTS.md; this keeps no-Python downloads reproducible.
 - Dark mode: inline head script sets html.dark from localStorage osg-theme/system before paint; use semantic color tokens.
+
+- Web tracker isolation: src/lib/api/AGENTS.md.
