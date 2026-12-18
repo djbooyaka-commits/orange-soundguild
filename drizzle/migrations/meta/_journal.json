@@ -379,6 +379,13 @@
       "when": 1797380404434,
       "tag": "0053_web_tracker_playlist_points",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797555049827,
+      "tag": "0054_web_tracker_playlist_net_points",
+      "breakpoints": true
     }
   ]
 }

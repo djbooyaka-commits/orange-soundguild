@@ -153,7 +153,7 @@ export type TrackerSong = {
   platform?: TrackerPlatform;
 };
 
-/** The supported playlists of the member's rooms, with that member's earned points on each one. */
+/** The supported playlists of the member's rooms, with that member's available points on each one. */
 export async function listTrackerPlaylists(admin: any, userId: string) {
   const rooms = await memberRoomIds(admin, userId);
   if (rooms.length === 0) return [];
@@ -165,7 +165,7 @@ export async function listTrackerPlaylists(admin: any, userId: string) {
   // Only supported web players with a verified service link are listed.
   const supportedPlaylists = (playlists ?? []).filter((p: any) => playlistKey(p));
   const roomPlaylistIds = [...new Set<string>(supportedPlaylists.map((p: any) => String(p.id)))];
-  // One SQL call reuses the room's exact earned-points calculation instead of truncating play rows.
+  // One SQL call returns the available balance the room page shows (earned - spent + adjustments) instead of truncating play rows.
   const { data: pointRows, error: pointsError } = roomPlaylistIds.length
     ? await admin.rpc("beta_tracker_playlist_points", { p_user_id: userId, p_playlist_ids: roomPlaylistIds })
     : { data: [], error: null };

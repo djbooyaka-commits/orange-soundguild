@@ -61,3 +61,53 @@ test("a credited play invalidates cached playlist points", async () => {
   assert.equal(w.state["playlistsAt"], 0);
   assert.equal(w.state["count"], 1);
 });
+
+// Runs apple.js against a stand-in page with a clock the test controls.
+function applePlayer() {
+  let t = 1_000_000;
+  let tick: () => void = () => {};
+  let onMessage: (e: any) => void = () => {};
+  const sent: any[] = [];
+  const window = { location: { origin: "https://music.apple.com", pathname: "/ph/playlist/x/pl.u-Apple123" }, addEventListener: (_: string, h: any) => { onMessage = h; } };
+  const chrome = {
+    storage: { local: { get: (_k: any, cb: any) => cb({}), set: () => {} }, onChanged: { addListener: () => {} } },
+    runtime: { lastError: null, sendMessage: (m: any, cb: any) => { sent.push(m); cb(m.type === "start" ? { matched: true, ticket: "T", requiredMs: 100_000, playlistId: "pl.u-Apple123" } : m.type === "complete" ? { credited: 1 } : { ok: true }); } },
+  };
+  runInNewContext(readFileSync("extension/web-tracker/apple.js", "utf8"), {
+    window, chrome, document: { querySelector: () => null }, Date: { now: () => t }, setInterval: (fn: any) => { tick = fn; }, Promise, Object, Number, String, JSON, Math,
+  });
+  const step = async (page: Record<string, any>) => {
+    t += 1000;
+    onMessage({ source: window, origin: window.location.origin, data: { source: "osg-tracker-page", title: "Fire It Up", artist: "A", duration: 125, ...page } });
+    tick();
+    await new Promise((r) => setTimeout(r, 0));
+  };
+  return { sent, step };
+}
+
+test("Apple Music counts a playing song even when its clock stalls", async () => {
+  const p = applePlayer();
+  // The clock sticks at 9 seconds for the whole song, as on the real player, and the artist wording flips.
+  for (let i = 0; i < 110; i++) await p.step({ position: Math.min(i, 9), playing: true, artist: i % 2 ? "A" : "A & B" });
+  assert.equal(p.sent.filter((m) => m.type === "start").length, 1);
+  assert.equal(p.sent.filter((m) => m.type === "complete").length, 1);
+});
+
+test("a paused Apple Music song never counts", async () => {
+  const p = applePlayer();
+  for (let i = 0; i < 6; i++) await p.step({ position: i, playing: true });
+  for (let i = 0; i < 200; i++) await p.step({ position: 6, playing: false });
+  assert.equal(p.sent.filter((m) => m.type === "complete").length, 0);
+});
+
+test("jumping ahead in an Apple Music song gains no listening time", async () => {
+  const p = applePlayer();
+  for (let i = 0; i < 20; i++) await p.step({ position: i < 5 ? i : 115 + (i % 5), playing: true });
+  assert.equal(p.sent.filter((m) => m.type === "complete").length, 0);
+});
+
+test("an Apple Music preview is never sent for points", async () => {
+  const p = applePlayer();
+  for (let i = 0; i < 40; i++) await p.step({ position: i, playing: true, preview: true });
+  assert.equal(p.sent.filter((m) => m.type === "start").length, 0);
+});

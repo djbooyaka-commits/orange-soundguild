@@ -6,7 +6,8 @@
     if (event.source !== window || event.origin !== window.location.origin) return;
     const d = event.data;
     if (!d || d.source !== "osg-tracker-page") return;
-    page = { title: String(d.title || ""), artist: String(d.artist || ""), state: String(d.state || "none"), position: d.position, duration: d.duration, nativePlaying: d.nativePlaying, at: Date.now() };
+    page = { title: String(d.title || ""), artist: String(d.artist || ""), state: String(d.state || "none"), position: d.position, duration: d.duration, nativePlaying: d.nativePlaying,
+      playing: typeof d.playing === "boolean" ? d.playing : null, playlist: String(d.playlist || ""), preview: !!d.preview, at: Date.now() };
   });
 
   const text = (selector) => {
@@ -46,6 +47,8 @@
     };
     const open = pagePlaylist();
     const button = pageButton();
+    // 0. Apple's own player names the playlist the song came from
+    if (Date.now() - page.at < 5000 && /^pl\.[A-Za-z0-9.-]+$/.test(page.playlist || "")) add(page.playlist);
     // 1. the open playlist's own big button shows Pause: this playlist is the one playing
     if (open && button && /pause/i.test(button.getAttribute("aria-label") || "")) add(open);
     // 2. the playlist opened from the tracker's list
@@ -106,9 +109,11 @@
     const position = fresh && Number.isFinite(page.position) ? page.position : pos && !pos.remaining ? pos.seconds : null;
     const duration = fresh && Number.isFinite(page.duration) ? page.duration : dur ? (dur.remaining && position !== null ? position + dur.seconds : dur.seconds) : null;
     // Apple previews are not full streams. Never credit one, or an unreadable playback clock.
-    const preview = !!(bar && bar.querySelector('[data-testid="preview-badge"]'));
+    const preview = !!(bar && bar.querySelector('[data-testid="preview-badge"]')) || (fresh && page.preview);
+    // The player's own word on whether it is playing; older signs only when it gives none.
+    const signal = fresh && (page.playing !== null ? page.playing : page.nativePlaying || page.state === "playing");
     return { title, artist, position: preview ? null : position, duration: preview ? null : duration,
-      buttonPlaying: false, mediaPlaying: !preview && fresh && (page.nativePlaying || page.state === "playing"), preview };
+      buttonPlaying: false, mediaPlaying: !preview && !!signal, preview };
   };
 
   const ask = (message) =>
@@ -177,12 +182,15 @@
     const at = Date.now();
     const wall = Math.min(at - last.at, 70000);
     if (now.position !== null && last.position !== null && now.position !== last.position) positionMovedAt = at;
-    const playing = now.position !== null ? at - positionMovedAt < 3500 : now.mediaPlaying || now.buttonPlaying;
+    // Apple's clock can stall for long stretches while the song keeps playing, so the player's own
+    // playing state counts as well as a moving clock. A paused player shows neither.
+    const playing = !now.preview && (now.mediaPlaying || now.buttonPlaying || (now.position !== null && at - positionMovedAt < 3500));
     const playlistIds = playlistsNow();
     autoPlay();
 
     if (now.title) {
-      const key = now.title + "|" + now.artist;
+      // The title alone names the song: Apple words the artist differently from one reading to the next.
+      const key = now.title.trim().toLowerCase();
       const restarted =
         current && current.key === key && now.position !== null && last.position !== null && now.position < 4 && last.position > 30;
       if (!current || current.key !== key || restarted) {
@@ -199,9 +207,9 @@
         // Wait a few seconds for the playlist and song length to appear, then ask anyway.
         if (playlistIds.length && now.duration && now.position !== null && !now.preview) void begin(current, now, playlistIds);
       } else if (playing && now.position !== null && current.ticket && !current.done) {
-        // Count real playback only: the song's own clock when it is visible, otherwise elapsed time.
-        const moved = now.position !== null && last.position !== null ? (now.position - last.position) * 1000 : wall;
-        current.listenedMs += Math.max(0, Math.min(moved, wall + 1500));
+        // Count real time spent playing this song, so a stalled clock loses nothing and a jump
+        // forward gains nothing. The server checks the same real time before it gives the point.
+        current.listenedMs += wall;
         if (current.listenedMs >= current.requiredMs && at >= current.retryAt) void finish(current);
       }
     }
