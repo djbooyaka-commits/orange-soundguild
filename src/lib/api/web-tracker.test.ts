@@ -258,3 +258,56 @@ test("the existing 40-play hourly cap stays shared across services", async () =>
   if (!apple.matched) return;
   assert.equal((await completeTrackerPlay(admin, uid, apple.ticket, 1_160_000)).reason, "hourly_limit");
 });
+
+const tidalId = "11111111-2222-3333-4444-555555555555";
+const tidalSong = { ...appleSong, platform: "tidal" as const, playlistIds: [tidalId] };
+function tidalDb() {
+  const db = fakeDb(true);
+  db.tables["beta_room_playlists"]!.push({ id: "plTidal", room_id: "room1", platform: "tidal", name: "Tidal list", external_url: `https://tidal.com/browse/playlist/${tidalId}` });
+  db.tables["beta_room_tracks"]!.push({ room_id: "room1", playlist_id: "plTidal", spotify_track_id: "ext:artist|song", track_name: "Song", artist_name: "Artist" });
+  return db;
+}
+test("Tidal playlist links are validated and listed as web-player links", async () => {
+  const { tidalPlaylistId } = await import("./web-tracker.server");
+  assert.equal(tidalPlaylistId(`https://tidal.com/browse/playlist/${tidalId}`), tidalId);
+  assert.equal(tidalPlaylistId(`https://listen.tidal.com/playlist/${tidalId}`), tidalId);
+  assert.equal(tidalPlaylistId(`https://evil.test/playlist/${tidalId}`), null);
+  assert.equal(tidalPlaylistId(`https://tidal.com/track/${tidalId}`), null);
+  const list = await listTrackerPlaylists(tidalDb().admin, uid);
+  assert.equal(list.find((p) => p.platform === "tidal")?.url, `https://listen.tidal.com/playlist/${tidalId}`);
+});
+test("Tidal credits only its streamed room playlist and rejects altered tickets", async () => {
+  const db = tidalDb();
+  const play = await startTrackerPlay(db.admin, uid, tidalSong, 1_000_000);
+  assert.ok(play.matched);
+  if (!play.matched) return;
+  assert.equal((await completeTrackerPlay(db.admin, uid, play.ticket, 1_159_000)).reason, "too_early");
+  assert.equal((await completeTrackerPlay(db.admin, uid, play.ticket, 1_160_000)).credited, 1);
+  assert.deepEqual(db.saved.map((r) => [r.playlist_id, r.source]), [["plTidal", "web_extension:tidal"]]);
+  const [v, payload, sig] = play.ticket.split(".");
+  const forged = Buffer.from(Buffer.from(payload!, "base64url").toString().replace('"tidal"', '"apple_music"')).toString("base64url");
+  assert.equal(verifyPlayTicket(`${v}.${forged}.${sig}`), null);
+});
+test("Tidal, Apple and Spotify count together but two overlapping Tidal plays cannot", async () => {
+  const db = tidalDb();
+  const s = await startTrackerPlay(db.admin, uid, { ...appleSong, platform: "spotify", trackId: track, playlistIds: [playlist] }, 1_000_000);
+  const a = await startTrackerPlay(db.admin, uid, appleSong, 1_001_000);
+  const t = await startTrackerPlay(db.admin, uid, tidalSong, 1_002_000);
+  const t2 = await startTrackerPlay(db.admin, uid, tidalSong, 1_003_000);
+  assert.ok(s.matched && a.matched && t.matched && t2.matched);
+  if (!s.matched || !a.matched || !t.matched || !t2.matched) return;
+  for (const p of [s, a, t]) assert.equal((await completeTrackerPlay(db.admin, uid, p.ticket, 1_162_000)).credited, 1);
+  assert.equal((await completeTrackerPlay(db.admin, uid, t2.ticket, 1_163_000)).reason, "overlap");
+});
+test("Tidal shares the hourly cap and respects only Tidal Last.fm sessions", async () => {
+  const db = tidalDb();
+  db.tables["beta_playlist_tracking_sessions"]!.push({ user_id: uid, playlist_id: "plApple", stopped_at: null });
+  const t = await startTrackerPlay(db.admin, uid, tidalSong, 1_000_000);
+  assert.ok(t.matched);
+  if (!t.matched) return;
+  db.tables["beta_stream_points"] = Array.from({ length: 40 }, (_, i) => ({ user_id: uid, source: i % 2 ? "web_extension:tidal" : "web_extension", played_at: new Date(900_000 + i * 1000).toISOString(), play_ends_at: new Date(950_000).toISOString() }));
+  assert.equal((await completeTrackerPlay(db.admin, uid, t.ticket, 1_160_000)).reason, "hourly_limit");
+  db.tables["beta_stream_points"] = [];
+  db.tables["beta_playlist_tracking_sessions"]!.push({ user_id: uid, playlist_id: "plTidal", stopped_at: null });
+  assert.equal((await completeTrackerPlay(db.admin, uid, t.ticket, 1_160_000)).reason, "lastfm_running");
+});

@@ -7,19 +7,20 @@ import {
   WEB_TRACKER_MIN_VERSION,
 } from "./web-tracker.ts";
 
-test("Apple Music and real Spotify room playlists show the web tracker", () => {
+test("Tidal, Apple Music and real Spotify room playlists show the web tracker", () => {
+  assert.equal(roomSupportsWebTracker([{ platform: "tidal", spotifyPlaylistId: "ext-tidal" }]), true);
   assert.equal(roomSupportsWebTracker([{ platform: "apple_music", spotifyPlaylistId: "pl.u-123" }]), true);
   assert.equal(roomSupportsWebTracker([{ spotifyPlaylistId: "spotify123" }]), true);
 });
 
 test("unsupported platforms and external Spotify placeholders do not show the web tracker", () => {
-  assert.equal(roomSupportsWebTracker([{ platform: "tidal", spotifyPlaylistId: "tidal123" }]), false);
+  assert.equal(roomSupportsWebTracker([{ platform: "youtube", spotifyPlaylistId: "ext-youtube" }]), false);
   assert.equal(roomSupportsWebTracker([{ platform: "spotify", spotifyPlaylistId: "ext-123" }]), false);
 });
 
 test("the latest installed version is not offered an update", () => {
-  assert.equal(isVersionBelow("1.4.1", WEB_TRACKER_LATEST_VERSION), false);
-  assert.equal(isVersionBelow("1.4.2", WEB_TRACKER_LATEST_VERSION), false);
+  assert.equal(isVersionBelow("1.5.0", WEB_TRACKER_LATEST_VERSION), false);
+  assert.equal(isVersionBelow("1.5.1", WEB_TRACKER_LATEST_VERSION), false);
 });
 
 test("an older installation is offered the latest download without changing the earning minimum", () => {

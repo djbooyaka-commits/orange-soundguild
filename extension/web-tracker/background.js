@@ -1,6 +1,11 @@
 // Talks to Orange Sound Guild for the content scripts and keeps the toolbar badge current.
 const SITES = ["https://orangesoundguild.com", "https://www.orangesoundguild.com", "https://orange-soundguild.lovable.app"];
 const DEFAULT_SITE = SITES[0];
+const service = (p) => p === "apple_music" || p === "tidal" ? p : "spotify";
+const chosenKeys = { spotify: "chosen", apple_music: "chosenApple", tidal: "chosenTidal" };
+const tabKeys = { spotify: "spotifyTab", apple_music: "appleTab", tidal: "tidalTab" };
+const statusKeys = { spotify: "now", apple_music: "nowApple", tidal: "nowTidal" };
+const hosts = { spotify: "open.spotify.com", apple_music: "music.apple.com", tidal: "listen.tidal.com" };
 
 const stored = (keys) => new Promise((resolve) => chrome.storage.local.get(keys, (v) => resolve(v || {})));
 const save = (values) => new Promise((resolve) => chrome.storage.local.set(values, resolve));
@@ -55,12 +60,12 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return respond({ ok: true });
     }
     if (message.type === "disconnect") {
-      await new Promise((resolve) => chrome.storage.local.remove(["key", "site", "username", "now", "playlists", "playlistsAt", "chosen", "chosenApple", "nowApple", "spotifyTab", "appleTab"], resolve));
+      await new Promise((resolve) => chrome.storage.local.remove(["key", "site", "username", "now", "playlists", "playlistsAt", "chosen", "chosenApple", "nowApple", "spotifyTab", "appleTab", "chosenTidal", "nowTidal", "tidalTab"], resolve));
       await badge(null);
       return respond({ ok: true });
     }
     if (message.type === "start") {
-      const reply = await call({ action: "start", title: message.title, artist: message.artist || "", trackId: message.trackId || null, durationMs: message.durationMs || null, platform: message.platform === "apple_music" ? "apple_music" : "spotify", playlistIds: Array.isArray(message.playlistIds) ? message.playlistIds.slice(0, 8) : [] });
+      const reply = await call({ action: "start", title: message.title, artist: message.artist || "", trackId: message.trackId || null, durationMs: message.durationMs || null, platform: service(message.platform), playlistIds: Array.isArray(message.playlistIds) ? message.playlistIds.slice(0, 8) : [] });
       return respond(reply);
     }
     if (message.type === "complete") {
@@ -85,9 +90,12 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     }
     if (message.type === "open") {
       const id = String(message.id || "");
-      const platform = message.platform === "apple_music" ? "apple_music" : "spotify";
+      const platform = service(message.platform);
       let url;
-      if (platform === "apple_music") {
+      if (platform === "tidal") {
+        if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return respond({ ok: false });
+        url = "https://listen.tidal.com/playlist/" + id;
+      } else if (platform === "apple_music") {
         try {
           const u = new URL(String(message.url || ""));
           if (u.protocol !== "https:" || u.hostname !== "music.apple.com" || !u.pathname.includes("/playlist/") ||
@@ -98,9 +106,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         if (!/^[A-Za-z0-9]{22}$/.test(id)) return respond({ ok: false });
         url = "https://open.spotify.com/playlist/" + id;
       }
-      const chosenKey = platform === "apple_music" ? "chosenApple" : "chosen";
+      const chosenKey = chosenKeys[platform];
       await save({ [chosenKey]: { id, name: String(message.name || "").slice(0, 200), at: Date.now(), play: true } });
-      const tabKey = platform === "apple_music" ? "appleTab" : "spotifyTab";
+      const tabKey = tabKeys[platform];
       const state = await stored([tabKey]);
       const spotifyTab = state[tabKey];
       const reused = await new Promise((resolve) => {
@@ -116,17 +124,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     }
     if (message.type === "status") {
       // Each platform has its own status; an idle tab must not overwrite an actively playing tab.
-      const platform = message.platform === "apple_music" ? "apple_music" : "spotify";
-      if (!sender.url || new URL(sender.url).hostname !== (platform === "apple_music" ? "music.apple.com" : "open.spotify.com")) return respond({ ok: false });
-      const statusKey = platform === "apple_music" ? "nowApple" : "now";
+      const platform = service(message.platform);
+      if (!sender.url || new URL(sender.url).hostname !== hosts[platform]) return respond({ ok: false });
+      const statusKey = statusKeys[platform];
       const previous = await stored([statusKey]);
       const old = previous[statusKey];
       if (old && old.playing && Date.now() - old.at < 15000 && !message.playing && old.tabId !== sender.tab?.id) return respond({ ok: true });
       const state = { playing: !!message.playing, title: String(message.title || ""), artist: String(message.artist || ""), tracked: !!message.tracked, counted: !!message.counted, reason: String(message.reason || ""), playlist: String(message.playlist || ""), percent: Number(message.percent) || 0, at: Date.now(), tabId: sender.tab?.id };
       await save({ [statusKey]: state });
-      if (sender.tab && typeof sender.tab.id === "number") await save({ [platform === "apple_music" ? "appleTab" : "spotifyTab"]: sender.tab.id });
-      const both = await stored(["now", "nowApple"]);
-      await badge([both.now, both.nowApple].find((n) => n && n.playing && n.tracked && Date.now() - n.at < 15000) || state);
+      if (sender.tab && typeof sender.tab.id === "number") await save({ [tabKeys[platform]]: sender.tab.id });
+      const both = await stored(["now", "nowApple", "nowTidal"]);
+      await badge([both.now, both.nowApple, both.nowTidal].find((n) => n && n.playing && n.tracked && Date.now() - n.at < 15000) || state);
       return respond({ ok: true });
     }
     respond(null);

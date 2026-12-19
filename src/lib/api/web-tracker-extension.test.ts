@@ -111,3 +111,45 @@ test("an Apple Music preview is never sent for points", async () => {
   for (let i = 0; i < 40; i++) await p.step({ position: i, playing: true, preview: true });
   assert.equal(p.sent.filter((m) => m.type === "start").length, 0);
 });
+
+test("Tidal opening and status stay isolated from Spotify and Apple", async () => {
+  const id = "11111111-2222-3333-4444-555555555555";
+  const w = worker({ tidalTab: 40, appleTab: 20, spotifyTab: 10, chosen: { id: "Spotify" }, chosenApple: { id: "Apple" } });
+  assert.equal((await w.send({ type: "open", platform: "tidal", id, name: "Tidal" })).ok, true);
+  assert.equal(w.opened[0]?.id, 40);
+  assert.equal(w.opened[0]?.url, `https://listen.tidal.com/playlist/${id}`);
+  assert.equal(w.state["chosenTidal"]?.id, id);
+  assert.equal(w.state["chosen"]?.id, "Spotify");
+  assert.equal(w.state["chosenApple"]?.id, "Apple");
+  assert.equal((await w.send({ type: "status", platform: "tidal", title: "Tidal song", playing: true }, { url: "https://listen.tidal.com/", tab: { id: 40 } })).ok, true);
+  assert.equal(w.state["nowTidal"]?.title, "Tidal song");
+  assert.equal((await w.send({ type: "status", platform: "tidal", playing: true }, { url: "https://evil.test/" })).ok, false);
+  assert.equal((await w.send({ type: "open", platform: "tidal", id: "not-a-playlist" })).ok, false);
+});
+
+function tidalPlayer() {
+  let t = 1_000_000;
+  let tick: () => void = () => {};
+  let onMessage: (e: any) => void = () => {};
+  const sent: any[] = [];
+  const window = { location: { origin: "https://listen.tidal.com", pathname: "/playlist/11111111-2222-3333-4444-555555555555" }, addEventListener: (_: string, h: any) => { onMessage = h; } };
+  const chrome = { storage: { local: { get: (_: any, cb: any) => cb({}), set: () => {} }, onChanged: { addListener: () => {} } }, runtime: { lastError: null, sendMessage: (m: any, cb: any) => { sent.push(m); cb(m.type === "start" ? { matched: true, ticket: "T", requiredMs: 100_000 } : m.type === "complete" ? { credited: 1 } : { ok: true }); } } };
+  runInNewContext(readFileSync("extension/web-tracker/tidal.js", "utf8"), { window, chrome, document: { querySelector: () => null }, Date: { now: () => t }, setInterval: (fn: any) => { tick = fn; }, Promise, Object, Number, String, JSON, Math });
+  return { sent, step: async (data: any) => { t += 1000; onMessage({ source: window, origin: window.location.origin, data: { source: "osg-tracker-tidal-page", title: "Song", artist: "Artist", position: 5, duration: 125, playing: true, ...data } }); tick(); await Promise.resolve(); await Promise.resolve(); } };
+}
+test("Tidal real listening counts despite a stalled clock", async () => {
+  const p = tidalPlayer();
+  for (let i = 0; i < 110; i++) await p.step({});
+  assert.equal(p.sent.filter((m) => m.type === "complete").length, 1);
+});
+test("Tidal pauses, skips and previews do not earn unplayed time", async () => {
+  const paused = tidalPlayer(), skipped = tidalPlayer(), preview = tidalPlayer(), unreadable = tidalPlayer();
+  for (let i = 0; i < 110; i++) {
+    await paused.step({ playing: false, position: i });
+    await preview.step({ preview: true });
+    await unreadable.step({ position: null });
+    if (i < 10) await skipped.step({ position: i < 5 ? i : 120 });
+  }
+  for (const p of [paused, skipped, preview, unreadable]) assert.equal(p.sent.filter((m) => m.type === "complete").length, 0);
+  assert.equal(preview.sent.filter((m) => m.type === "start").length, 0);
+});

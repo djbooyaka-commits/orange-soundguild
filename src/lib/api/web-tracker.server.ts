@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { matchTrack } from "./lastfm.server";
 
-// Web Player Tracker: the browser reports Spotify or Apple Music playback.
+// Web Player Tracker: the browser reports Spotify, Apple Music or Tidal playback.
 // Reports come from the member's own browser, so the server decides everything that
 // matters: which song counts, how long it must have played in real time, and that plays
 // never overlap. The key only identifies the member; it grants nothing else.
@@ -10,9 +10,9 @@ export const WEB_TRACKER_SOURCE = "web_extension";
 export const MAX_PLAYS_PER_HOUR = 40;
 const TICKET_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/;
-export type TrackerPlatform = "spotify" | "apple_music";
+export type TrackerPlatform = "spotify" | "apple_music" | "tidal";
 const APPLE_ID = /^pl\.[A-Za-z0-9.-]+$/;
-const sourceFor = (platform: TrackerPlatform) => platform === "spotify" ? WEB_TRACKER_SOURCE : "web_extension:apple_music";
+const sourceFor = (platform: TrackerPlatform) => platform === "spotify" ? WEB_TRACKER_SOURCE : `web_extension:${platform}`;
 export function applePlaylistId(raw: string): string | null {
   try {
     const u = new URL(raw);
@@ -21,7 +21,17 @@ export function applePlaylistId(raw: string): string | null {
     return u.pathname.includes("/playlist/") && APPLE_ID.test(id) ? id : null;
   } catch { return null; }
 }
-const playlistKey = (p: any) => p.platform === "apple_music" ? applePlaylistId(String(p.external_url ?? "")) :
+const TIDAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function tidalPlaylistId(raw: string): string | null {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" || !["tidal.com", "www.tidal.com", "listen.tidal.com"].includes(u.hostname)) return null;
+    const match = /^\/(?:browse\/)?playlist\/([^/]+)\/?$/.exec(u.pathname);
+    return match && TIDAL_ID.test(match[1] ?? "") ? match[1]! : null;
+  } catch { return null; }
+}
+const idPattern = (platform: TrackerPlatform) => platform === "apple_music" ? APPLE_ID : platform === "tidal" ? TIDAL_ID : SPOTIFY_ID;
+const playlistKey = (p: any) => p.platform === "tidal" ? tidalPlaylistId(String(p.external_url ?? "")) : p.platform === "apple_music" ? applePlaylistId(String(p.external_url ?? "")) :
   (!p.platform || p.platform === "spotify") && SPOTIFY_ID.test(String(p.spotify_playlist_id ?? "")) ? String(p.spotify_playlist_id) : null;
 
 const secret = () => {
@@ -74,7 +84,7 @@ export function requiredListenMs(durationMs: number | null | undefined): number 
 export type PlayTicket = { userId: string; trackId: string; playlistId: string; startMs: number; requiredMs: number; platform?: TrackerPlatform };
 
 export function signPlayTicket(t: PlayTicket): string {
-  if (t.platform === "apple_music") {
+  if (t.platform && t.platform !== "spotify") {
     const payload = Buffer.from(JSON.stringify(t)).toString("base64url");
     return `v2.${payload}.${sign("webtracker-play-v2", payload)}`;
   }
@@ -88,7 +98,7 @@ export function verifyPlayTicket(ticket: string): PlayTicket | null {
       const [version, payload, sig, extra] = ticket.split(".");
       if (version !== "v2" || !payload || !sig || extra || !sameSig(sig, sign("webtracker-play-v2", payload))) return null;
       const t = JSON.parse(Buffer.from(payload, "base64url").toString()) as PlayTicket;
-      if (t.platform !== "apple_music" || !APPLE_ID.test(t.playlistId) || !t.trackId.startsWith("ext:") ||
+      if ((!t.platform || !["apple_music", "tidal"].includes(t.platform)) || !idPattern(t.platform!).test(t.playlistId) || !t.trackId.startsWith("ext:") ||
           t.trackId.length > 250 || !Number.isFinite(t.startMs) || !Number.isFinite(t.requiredMs)) return null;
       return t;
     }
@@ -133,7 +143,7 @@ async function streamedRoomPlaylists(admin: any, userId: string, id: string, pla
   if (!rooms.length) return [];
   const query = admin.from("beta_room_playlists")
     .select("id, room_id, platform, spotify_playlist_id, external_url").in("room_id", rooms);
-  const { data, error } = await (platform === "spotify" ? query.eq("spotify_playlist_id", id) : query.eq("platform", "apple_music")).limit(1000);
+  const { data, error } = await (platform === "spotify" ? query.eq("spotify_playlist_id", id) : query.eq("platform", platform)).limit(1000);
   if (error) throw new Error("Could not check room playlists");
   return (data ?? []).filter((p: any) => (p.platform ?? "spotify") === platform && playlistKey(p) === id);
 }
@@ -194,7 +204,7 @@ export async function listTrackerPlaylists(admin: any, userId: string) {
       room: roomName.get(p.room_id) ?? "",
       points: pointsByServicePlaylist.get(key) ?? 0,
       platform: p.platform ?? "spotify",
-      url: p.platform === "apple_music" ? String(p.external_url) : `https://open.spotify.com/playlist/${id}`,
+      url: p.platform === "tidal" ? `https://listen.tidal.com/playlist/${id}` : p.platform === "apple_music" ? String(p.external_url) : `https://open.spotify.com/playlist/${id}`,
     });
   }
   return out.sort(
@@ -221,7 +231,7 @@ async function songOnPlaylists(admin: any, playlistIds: string[], song: TrackerS
     .limit(50);
   const hit = (data ?? []).find(
     (t: any) =>
-      (song.platform === "apple_music" ? String(t.spotify_track_id ?? "").startsWith("ext:") : SPOTIFY_ID.test(t.spotify_track_id ?? "")) && matchTrack(song.title, song.artist, t.track_name ?? "", t.artist_name ?? ""),
+      ((song.platform ?? "spotify") !== "spotify" ? String(t.spotify_track_id ?? "").startsWith("ext:") : SPOTIFY_ID.test(t.spotify_track_id ?? "")) && matchTrack(song.title, song.artist, t.track_name ?? "", t.artist_name ?? ""),
   );
   return hit ? (hit.spotify_track_id as string) : null;
 }
@@ -233,14 +243,14 @@ async function songOnPlaylists(admin: any, playlistIds: string[], song: TrackerS
  */
 export async function startTrackerPlay(admin: any, userId: string, song: TrackerSong, nowMs = Date.now()) {
   const platform = song.platform ?? "spotify";
-  const candidates = [...new Set(song.playlistIds.filter((id) => (platform === "apple_music" ? APPLE_ID : SPOTIFY_ID).test(id)))].slice(0, 6);
+  const candidates = [...new Set(song.playlistIds.filter((id) => idPattern(platform).test(id)))].slice(0, 6);
   if (candidates.length === 0) return { matched: false as const, reason: "no_playlist" as const };
   const rooms = await memberRoomIds(admin, userId);
   let data: any[] = [];
   if (rooms.length) {
     const query = admin.from("beta_room_playlists")
       .select("id, spotify_playlist_id, name, platform, external_url").in("room_id", rooms);
-    const result = await (platform === "spotify" ? query.in("spotify_playlist_id", candidates) : query.eq("platform", "apple_music")).limit(500);
+    const result = await (platform === "spotify" ? query.in("spotify_playlist_id", candidates) : query.eq("platform", platform)).limit(500);
     if (result.error) throw new Error("Could not check room playlists");
     data = result.data ?? [];
   }
@@ -301,7 +311,7 @@ export async function completeTrackerPlay(admin: any, userId: string, ticketText
       .from("beta_stream_points")
       .select("played_at")
       .eq("user_id", userId)
-      .in("source", [WEB_TRACKER_SOURCE, sourceFor("apple_music")])
+      .in("source", [WEB_TRACKER_SOURCE, sourceFor("apple_music"), sourceFor("tidal")])
       .gte("played_at", new Date(nowMs - 3_600_000).toISOString())
       .limit(1000),
     // While a Last.fm session is running, Last.fm counts the plays; counting here too would double them.

@@ -4,5 +4,5 @@ set -euo pipefail
 cd "$(dirname "$0")"
 out=../../public/downloads/osg-web-tracker.zip
 rm -f "$out"
-zip -q -X -r "$out" manifest.json background.js spotify.js apple.js spotify-page.js site.js popup.html popup.js icon16.png icon48.png icon128.png
+zip -q -X -r "$out" manifest.json background.js spotify.js apple.js tidal.js tidal-page.js spotify-page.js site.js popup.html popup.js icon16.png icon48.png icon128.png
 echo "wrote $out"

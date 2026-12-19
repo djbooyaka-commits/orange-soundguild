@@ -2,7 +2,7 @@
 export const WEB_TRACKER_MIN_VERSION = [1, 2, 0] as const;
 
 /** Keep this in step with extension/web-tracker/manifest.json. */
-export const WEB_TRACKER_LATEST_VERSION = [1, 4, 1] as const;
+export const WEB_TRACKER_LATEST_VERSION = [1, 5, 0] as const;
 
 export function isVersionBelow(version: string | null, required: readonly number[]) {
   const parts = (version ?? "0").split(".").map((n) => Number(n) || 0);
@@ -19,7 +19,7 @@ export function roomSupportsWebTracker(
 ) {
   return playlists.some((playlist) => {
     const platform = playlist.platform ?? "spotify";
-    if (platform === "apple_music") return true;
+    if (platform === "apple_music" || platform === "tidal") return true;
     return platform === "spotify" && !playlist.spotifyPlaylistId.startsWith("ext-");
   });
 }
