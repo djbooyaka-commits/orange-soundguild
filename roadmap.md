@@ -77,5 +77,6 @@
 - [x] Web Player Tracker 1.3.0: display the listening target as 100% (credit still starts at 80%), show the member's earned points beside every playlist and sort playlists with points first. 11 rule tests and a rendered popup check passed; the packaged zip matches version 1.3.0.
 
 - [x] Web Player Tracker 1.4.0: Apple Music room playlists, independent tabs/status, service-scoped overlap, shared hourly cap, full-play and preview safeguards; 25 tests and simulated browser playback passed. Real signed-in Apple Music full streaming requires owner testing.
-- [ ] Web Player Tracker 1.5.0: Tidal playlist picker, isolated playback and points; finish regression checks and package.
+- [x] Web Player Tracker 1.5.0: Tidal picker, isolated status and playlist-scoped points packaged; automated checks passed.
+- [ ] Tidal real full-play check: owner must publish, reload 1.5.0 and test signed-in playback; Tidal blocked the sandbox browser with verification.
 - [ ] Web Player Tracker YouTube: deferred to its own later stage.

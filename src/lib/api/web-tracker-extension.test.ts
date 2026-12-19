@@ -74,7 +74,7 @@ function applePlayer() {
     runtime: { lastError: null, sendMessage: (m: any, cb: any) => { sent.push(m); cb(m.type === "start" ? { matched: true, ticket: "T", requiredMs: 100_000, playlistId: "pl.u-Apple123" } : m.type === "complete" ? { credited: 1 } : { ok: true }); } },
   };
   runInNewContext(readFileSync("extension/web-tracker/apple.js", "utf8"), {
-    window, chrome, document: { querySelector: () => null }, Date: { now: () => t }, setInterval: (fn: any) => { tick = fn; }, Promise, Object, Number, String, JSON, Math,
+    window, chrome, document: { querySelector: () => null, addEventListener: () => {} }, Date: { now: () => t }, setInterval: (fn: any) => { tick = fn; }, Promise, Object, Number, String, JSON, Math,
   });
   const step = async (page: Record<string, any>) => {
     t += 1000;
@@ -134,8 +134,8 @@ function tidalPlayer() {
   const sent: any[] = [];
   const window = { location: { origin: "https://listen.tidal.com", pathname: "/playlist/11111111-2222-3333-4444-555555555555" }, addEventListener: (_: string, h: any) => { onMessage = h; } };
   const chrome = { storage: { local: { get: (_: any, cb: any) => cb({}), set: () => {} }, onChanged: { addListener: () => {} } }, runtime: { lastError: null, sendMessage: (m: any, cb: any) => { sent.push(m); cb(m.type === "start" ? { matched: true, ticket: "T", requiredMs: 100_000 } : m.type === "complete" ? { credited: 1 } : { ok: true }); } } };
-  runInNewContext(readFileSync("extension/web-tracker/tidal.js", "utf8"), { window, chrome, document: { querySelector: () => null }, Date: { now: () => t }, setInterval: (fn: any) => { tick = fn; }, Promise, Object, Number, String, JSON, Math });
-  return { sent, step: async (data: any) => { t += 1000; onMessage({ source: window, origin: window.location.origin, data: { source: "osg-tracker-tidal-page", title: "Song", artist: "Artist", position: 5, duration: 125, playing: true, ...data } }); tick(); await Promise.resolve(); await Promise.resolve(); } };
+  runInNewContext(readFileSync("extension/web-tracker/tidal.js", "utf8"), { window, chrome, document: { querySelector: () => null, addEventListener: () => {} }, Date: { now: () => t }, setInterval: (fn: any) => { tick = fn; }, Promise, Object, Number, String, JSON, Math });
+  return { sent, step: async (data: any) => { t += 1000; onMessage({ source: window, origin: window.location.origin, data: { source: "osg-tracker-tidal-page", playlist: "11111111-2222-3333-4444-555555555555", title: "Song", artist: "Artist", position: 5, duration: 125, playing: true, ...data } }); tick(); await Promise.resolve(); await Promise.resolve(); } };
 }
 test("Tidal real listening counts despite a stalled clock", async () => {
   const p = tidalPlayer();
@@ -152,4 +152,16 @@ test("Tidal pauses, skips and previews do not earn unplayed time", async () => {
   }
   for (const p of [paused, skipped, preview, unreadable]) assert.equal(p.sent.filter((m) => m.type === "complete").length, 0);
   assert.equal(preview.sent.filter((m) => m.type === "start").length, 0);
+});
+
+ test("Tidal switches attribution instead of keeping the previous room playlist", async () => {
+  const p = tidalPlayer();
+  await p.step({});
+  await p.step({ playlist: "99999999-2222-3333-4444-555555555555" });
+  const starts = p.sent.filter((m) => m.type === "start");
+  assert.equal(starts.length, 2);
+  assert.deepEqual(Array.from(starts[1].playlistIds), ["99999999-2222-3333-4444-555555555555"]);
+  const viewed = tidalPlayer();
+  await viewed.step({ playlist: "" });
+  assert.equal(viewed.sent.filter((m) => m.type === "start").length, 0);
 });

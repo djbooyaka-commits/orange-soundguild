@@ -22,9 +22,8 @@
   // playlist holding the song. A wrong guess is skipped instead of blocking the point.
   const PLAYLIST = /\/playlist\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i;
   const PAGE = /^\/(?:browse\/)?playlist\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/i;
-  const CHOSEN_MS = 24 * 60 * 60 * 1000;
   let chosen = null; // the playlist picked in the tracker's list: { id, name, at, play }
-  let matched = null; // the playlist the server last accepted
+  let bound = null; // playlist whose own Play control was used in this tab
   const pagePlaylist = () => {
     const m = PAGE.exec(window.location.pathname);
     return m ? m[1] : null;
@@ -35,31 +34,25 @@
     return [...main.querySelectorAll("button")].find((b) => /^(play|pause)( playlist)?$/i.test((b.getAttribute("aria-label") || b.textContent || "").trim())) || null;
   };
   const playlistsNow = () => {
-    const ids = [];
-    const add = (id) => {
-      if (id && !ids.includes(id)) ids.push(id);
-    };
     const open = pagePlaylist();
     const button = pageButton();
-    // 0. A native playlist signal, when supplied by the player
-    if (Date.now() - page.at < 5000 && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(page.playlist || "")) add(page.playlist);
-    // 1. the open playlist's own big button shows Pause: this playlist is the one playing
-    if (open && button && /pause/i.test(button.getAttribute("aria-label") || "")) add(open);
-    // 2. the playlist opened from the tracker's list
-    if (chosen && chosen.id && Date.now() - Number(chosen.at || 0) < CHOSEN_MS) add(chosen.id);
-    // 3. links in the now-playing bar
+    let active = null;
+    if (Date.now() - page.at < 5000 && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(page.playlist || "")) active = page.playlist;
     const bar = nowBar();
-    if (bar) {
-      for (const a of bar.querySelectorAll("a[href]")) {
-        const m = PLAYLIST.exec(href(a));
-        if (m) add(m[1]);
-      }
+    if (!active && bar) for (const a of bar.querySelectorAll("a[href]")) {
+      const m = PLAYLIST.exec(href(a));
+      if (m) { active = m[1]; break; }
     }
-    // 4. the playlist page that is open, 5. the playlist that counted last
-    add(open);
-    add(matched);
-    return ids.slice(0, 6);
+    if (!active && open && button && /pause/i.test(button.getAttribute("aria-label") || "")) active = open;
+    // Known playback context wins, even outside our rooms. Never fall back to a stale selection.
+    if (active) { bound = active; return [active]; }
+    // Navigating to Search does not discard playback started in this tab.
+    return bound ? [bound] : [];
   };
+  document.addEventListener("click", (event) => {
+    const button = pageButton();
+    if (button && event.target && button.contains(event.target) && !/pause/i.test(button.getAttribute("aria-label") || "")) bound = pagePlaylist();
+  }, true);
 
   try {
     chrome.storage.local.get(["chosenTidal"], (v) => {
@@ -89,6 +82,7 @@
     if (!button || button.disabled) return; // the page is still loading
     const label = button.getAttribute("aria-label") || "";
     if (!/pause/i.test(label)) button.click();
+    bound = chosen.id;
     stop();
   };
 
@@ -138,7 +132,7 @@
     if (reply && reply.matched && reply.ticket) {
       play.ticket = reply.ticket;
       play.playlistName = String(reply.playlistName || "");
-      if (reply.playlistId) matched = String(reply.playlistId);
+      
       play.requiredMs = Number(reply.requiredMs) || 150000;
       play.reason = "";
       return;
@@ -179,7 +173,7 @@
 
     if (now.title) {
       // Both title and artist identify a Tidal song.
-      const key = (now.title.trim() + "|" + now.artist.trim()).toLowerCase();
+      const key = (now.title.trim() + "|" + now.artist.trim() + "|" + playlistIds.join(",")).toLowerCase();
       const restarted =
         current && current.key === key && now.position !== null && last.position !== null && now.position < 4 && last.position > 30;
       if (!current || current.key !== key || restarted) {
