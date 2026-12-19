@@ -4,20 +4,13 @@ import { CheckCircle2, Download, ExternalLink, Loader2, Puzzle } from "lucide-re
 import { toast } from "sonner";
 import { createWebTrackerKey } from "@/lib/api/web-tracker.functions";
 import { Button } from "@/components/ui/button";
+import {
+  isVersionBelow,
+  WEB_TRACKER_LATEST_VERSION,
+  WEB_TRACKER_MIN_VERSION,
+} from "@/lib/web-tracker";
 
 type ExtensionStatus = { connected: boolean; username: string | null; version: string | null };
-
-/** Older trackers cannot tell which playlist is playing, so they no longer earn points. */
-const MIN_VERSION = [1, 2, 0] as const;
-const isOutdated = (version: string | null) => {
-  const parts = (version ?? "0").split(".").map((n) => Number(n) || 0);
-  for (let i = 0; i < MIN_VERSION.length; i++) {
-    const have = parts[i] ?? 0;
-    const need = MIN_VERSION[i] ?? 0;
-    if (have !== need) return have < need;
-  }
-  return false;
-};
 
 /**
  * One-click link between this account and the OSG Web Player Tracker browser extension.
@@ -28,6 +21,8 @@ export function WebTrackerCard() {
   const [status, setStatus] = useState<ExtensionStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
+  const updateAvailable = status ? isVersionBelow(status.version, WEB_TRACKER_LATEST_VERSION) : false;
+  const updateRequired = status ? isVersionBelow(status.version, WEB_TRACKER_MIN_VERSION) : false;
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -79,9 +74,13 @@ export function WebTrackerCard() {
         </div>
       </div>
 
-      {status && isOutdated(status.version) && (
-        <div className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground">
-          <p className="font-medium">Your tracker needs an update before it can earn points.</p>
+      {updateAvailable && (
+        <div className={`mt-4 rounded-lg border p-3 text-sm text-foreground ${updateRequired ? "border-destructive/40 bg-destructive/10" : "border-primary/40 bg-primary/10"}`}>
+          <p className="font-medium">
+            {updateRequired
+              ? "Your tracker needs an update before it can earn points."
+              : `Version ${WEB_TRACKER_LATEST_VERSION.join(".")} is available.`}
+          </p>
           <p className="mt-1 text-muted-foreground">
             Download the new version, extract it over the old <strong>osg-web-tracker</strong> folder, then press the
             reload arrow on the tracker in <code className="rounded bg-muted px-1">chrome://extensions</code> and refresh
