@@ -274,7 +274,7 @@ test("Tidal playlist links are validated and listed as web-player links", async 
   assert.equal(tidalPlaylistId(`https://evil.test/playlist/${tidalId}`), null);
   assert.equal(tidalPlaylistId(`https://tidal.com/track/${tidalId}`), null);
   const list = await listTrackerPlaylists(tidalDb().admin, uid);
-  assert.equal(list.find((p) => p.platform === "tidal")?.url, `https://listen.tidal.com/playlist/${tidalId}`);
+  assert.equal(list.find((p) => p.platform === "tidal")?.url, `https://tidal.com/playlist/${tidalId}`);
 });
 test("Tidal credits only its streamed room playlist and rejects altered tickets", async () => {
   const db = tidalDb();

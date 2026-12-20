@@ -9,3 +9,4 @@
 - Bump manifest version on each release, and raise MIN_VERSION in WebTrackerCard when older versions can no longer earn points.
 
 - Tidal uses its own reader and chosenTidal/tidalTab/nowTidal state, native audio or readable time sliders, and web_extension:tidal credits; known playback context replaces stale selections, and a merely viewed playlist is not evidence of playback.
+\n- Tidal content scripts and the status sender check cover tidal.com, www.tidal.com and listen.tidal.com, and playlists open on tidal.com; Tidal moved its web player there, and an unmatched address means the reader never loads.\n

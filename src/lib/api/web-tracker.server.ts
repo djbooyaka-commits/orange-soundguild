@@ -204,7 +204,7 @@ export async function listTrackerPlaylists(admin: any, userId: string) {
       room: roomName.get(p.room_id) ?? "",
       points: pointsByServicePlaylist.get(key) ?? 0,
       platform: p.platform ?? "spotify",
-      url: p.platform === "tidal" ? `https://listen.tidal.com/playlist/${id}` : p.platform === "apple_music" ? String(p.external_url) : `https://open.spotify.com/playlist/${id}`,
+      url: p.platform === "tidal" ? `https://tidal.com/playlist/${id}` : p.platform === "apple_music" ? String(p.external_url) : `https://open.spotify.com/playlist/${id}`,
     });
   }
   return out.sort(

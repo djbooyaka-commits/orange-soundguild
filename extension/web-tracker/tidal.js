@@ -14,7 +14,7 @@
     const el = document.querySelector(selector);
     return el ? (el.textContent || "").trim() : "";
   };
-  const nowBar = () => document.querySelector('footer, [data-test="player"], [data-testid="player"], [data-test="now-playing"]');
+  const nowBar = () => document.querySelector('#footerPlayer, [data-test="footer-player"], [data-testid="footer-player"]') || document.querySelector('footer, [data-test="player"], [data-testid="player"], [data-test="now-playing"]');
   const href = (a) => a.getAttribute("href") || "";
   const trackIdFromBar = () => null;
   // Which playlist is being streamed. Tidal does not say it in one dependable place, so every
@@ -29,9 +29,13 @@
     return m ? m[1] : null;
   };
   const pageButton = () => {
-    const main = document.querySelector("main");
+    // The playlist's own Play button, never the player bar's: the bar resumes whatever played last.
+    const main = document.querySelector('main, [role="main"], #main') || document.body;
     if (!main) return null;
-    return [...main.querySelectorAll("button")].find((b) => /^(play|pause)( playlist)?$/i.test((b.getAttribute("aria-label") || b.textContent || "").trim())) || null;
+    const bar = nowBar();
+    const name = /^(play|pause)( playlist)?$/i;
+    const buttons = [...main.querySelectorAll("button")].filter((b) => !bar || !bar.contains(b));
+    return buttons.find((b) => name.test((b.textContent || "").trim())) || buttons.find((b) => name.test((b.getAttribute("aria-label") || "").trim())) || null;
   };
   const playlistsNow = () => {
     const open = pagePlaylist();
@@ -81,7 +85,7 @@
     const button = pageButton();
     if (!button || button.disabled) return; // the page is still loading
     const label = button.getAttribute("aria-label") || "";
-    if (!/pause/i.test(label)) button.click();
+    if (!/pause/i.test(label + " " + (button.textContent || ""))) button.click();
     bound = chosen.id;
     stop();
   };
@@ -90,7 +94,7 @@
     const fresh = Date.now() - page.at < 5000;
     const bar = nowBar();
     const value = (selector) => (bar && bar.querySelector(selector)?.textContent || "").trim();
-    const title = (fresh ? page.title : "") || value('[data-test="track-title"], [data-testid="track-title"], a[href*="/track/"]');
+    const title = (fresh ? page.title : "") || value('[data-test="footer-track-title"], [data-test="track-title"], [data-testid="track-title"], a[href*="/track/"]');
     const artist = (fresh ? page.artist : "") || value('[data-test="artist-name"], [data-testid="artist-name"], a[href*="/artist/"]');
     const position = fresh && Number.isFinite(page.position) ? page.position : null;
     const duration = fresh && Number.isFinite(page.duration) ? page.duration : null;

@@ -78,5 +78,6 @@
 
 - [x] Web Player Tracker 1.4.0: Apple Music room playlists, independent tabs/status, service-scoped overlap, shared hourly cap, full-play and preview safeguards; 25 tests and simulated browser playback passed. Real signed-in Apple Music full streaming requires owner testing.
 - [x] Web Player Tracker 1.5.0: Tidal picker, isolated status and playlist-scoped points packaged; automated checks passed.
-- [ ] Tidal real full-play check: owner must publish, reload 1.5.0 and test signed-in playback; Tidal blocked the sandbox browser with verification.
+- [x] Web Player Tracker 1.5.1: runs on tidal.com (the owner's player was not on listen.tidal.com, so 1.5.0 never loaded there), reads the player bar clocks as a fallback; 42 checks pass and the zip matches.
+- [ ] Tidal real full-play check: owner must publish, install 1.5.1, refresh the Tidal tab and test signed-in playback; Tidal blocked the sandbox browser with verification.
 - [ ] Web Player Tracker YouTube: deferred to its own later stage.

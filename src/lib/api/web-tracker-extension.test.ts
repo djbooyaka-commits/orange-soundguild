@@ -117,13 +117,15 @@ test("Tidal opening and status stay isolated from Spotify and Apple", async () =
   const w = worker({ tidalTab: 40, appleTab: 20, spotifyTab: 10, chosen: { id: "Spotify" }, chosenApple: { id: "Apple" } });
   assert.equal((await w.send({ type: "open", platform: "tidal", id, name: "Tidal" })).ok, true);
   assert.equal(w.opened[0]?.id, 40);
-  assert.equal(w.opened[0]?.url, `https://listen.tidal.com/playlist/${id}`);
+  assert.equal(w.opened[0]?.url, `https://tidal.com/playlist/${id}`);
   assert.equal(w.state["chosenTidal"]?.id, id);
   assert.equal(w.state["chosen"]?.id, "Spotify");
   assert.equal(w.state["chosenApple"]?.id, "Apple");
   assert.equal((await w.send({ type: "status", platform: "tidal", title: "Tidal song", playing: true }, { url: "https://listen.tidal.com/", tab: { id: 40 } })).ok, true);
   assert.equal(w.state["nowTidal"]?.title, "Tidal song");
   assert.equal((await w.send({ type: "status", platform: "tidal", playing: true }, { url: "https://evil.test/" })).ok, false);
+  assert.equal((await w.send({ type: "status", platform: "tidal", playing: true }, { url: "https://tidal.com.evil.test/" })).ok, false);
+  assert.equal((await w.send({ type: "status", platform: "tidal", playing: true }, { url: "https://music.apple.com/" })).ok, false);
   assert.equal((await w.send({ type: "open", platform: "tidal", id: "not-a-playlist" })).ok, false);
 });
 
@@ -164,4 +166,17 @@ test("Tidal pauses, skips and previews do not earn unplayed time", async () => {
   const viewed = tidalPlayer();
   await viewed.step({ playlist: "" });
   assert.equal(viewed.sent.filter((m) => m.type === "start").length, 0);
+});
+
+test("the tracker runs on tidal.com, where Tidal serves its web player", async () => {
+  const { readFileSync } = await import("node:fs");
+  const manifest = JSON.parse(readFileSync("extension/web-tracker/manifest.json", "utf8"));
+  const tidal = manifest.content_scripts.filter((c: any) => c.js.some((f: string) => f.startsWith("tidal")));
+  assert.equal(tidal.length, 2);
+  for (const c of tidal) for (const m of ["https://tidal.com/*", "https://www.tidal.com/*", "https://listen.tidal.com/*"]) assert.ok(c.matches.includes(m), m);
+  const w = worker({});
+  for (const host of ["tidal.com", "www.tidal.com", "listen.tidal.com"]) {
+    assert.equal((await w.send({ type: "status", platform: "tidal", title: "Baddadan", playing: true }, { url: `https://${host}/playlist/685f22b0-6670-4c8a-9533-3f1072e43ff0`, tab: { id: 7 } })).ok, true, host);
+  }
+  assert.equal(w.state["nowTidal"]?.title, "Baddadan");
 });

@@ -5,7 +5,8 @@ const service = (p) => p === "apple_music" || p === "tidal" ? p : "spotify";
 const chosenKeys = { spotify: "chosen", apple_music: "chosenApple", tidal: "chosenTidal" };
 const tabKeys = { spotify: "spotifyTab", apple_music: "appleTab", tidal: "tidalTab" };
 const statusKeys = { spotify: "now", apple_music: "nowApple", tidal: "nowTidal" };
-const hosts = { spotify: "open.spotify.com", apple_music: "music.apple.com", tidal: "listen.tidal.com" };
+// Tidal serves its web player from tidal.com; listen.tidal.com is its older address.
+const hosts = { spotify: ["open.spotify.com"], apple_music: ["music.apple.com"], tidal: ["tidal.com", "www.tidal.com", "listen.tidal.com"] };
 
 const stored = (keys) => new Promise((resolve) => chrome.storage.local.get(keys, (v) => resolve(v || {})));
 const save = (values) => new Promise((resolve) => chrome.storage.local.set(values, resolve));
@@ -94,7 +95,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       let url;
       if (platform === "tidal") {
         if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return respond({ ok: false });
-        url = "https://listen.tidal.com/playlist/" + id;
+        url = "https://tidal.com/playlist/" + id;
       } else if (platform === "apple_music") {
         try {
           const u = new URL(String(message.url || ""));
@@ -125,7 +126,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message.type === "status") {
       // Each platform has its own status; an idle tab must not overwrite an actively playing tab.
       const platform = service(message.platform);
-      if (!sender.url || new URL(sender.url).hostname !== hosts[platform]) return respond({ ok: false });
+      if (!sender.url || !hosts[platform].includes(new URL(sender.url).hostname)) return respond({ ok: false });
       const statusKey = statusKeys[platform];
       const previous = await stored([statusKey]);
       const old = previous[statusKey];
