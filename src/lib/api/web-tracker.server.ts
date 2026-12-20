@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { matchTrack } from "./lastfm.server";
 
-// Web Player Tracker: the browser reports Spotify, Apple Music or Tidal playback.
+// Web Player Tracker: the browser reports Spotify, Apple Music, Tidal or YouTube playback.
 // Reports come from the member's own browser, so the server decides everything that
 // matters: which song counts, how long it must have played in real time, and that plays
 // never overlap. The key only identifies the member; it grants nothing else.
@@ -10,7 +10,7 @@ export const WEB_TRACKER_SOURCE = "web_extension";
 export const MAX_PLAYS_PER_HOUR = 40;
 const TICKET_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/;
-export type TrackerPlatform = "spotify" | "apple_music" | "tidal";
+export type TrackerPlatform = "spotify" | "apple_music" | "tidal" | "youtube";
 const APPLE_ID = /^pl\.[A-Za-z0-9.-]+$/;
 const sourceFor = (platform: TrackerPlatform) => platform === "spotify" ? WEB_TRACKER_SOURCE : `web_extension:${platform}`;
 export function applePlaylistId(raw: string): string | null {
@@ -30,8 +30,19 @@ export function tidalPlaylistId(raw: string): string | null {
     return match && TIDAL_ID.test(match[1] ?? "") ? match[1]! : null;
   } catch { return null; }
 }
-const idPattern = (platform: TrackerPlatform) => platform === "apple_music" ? APPLE_ID : platform === "tidal" ? TIDAL_ID : SPOTIFY_ID;
-const playlistKey = (p: any) => p.platform === "tidal" ? tidalPlaylistId(String(p.external_url ?? "")) : p.platform === "apple_music" ? applePlaylistId(String(p.external_url ?? "")) :
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{10,150}$/;
+/** Standard YouTube and YouTube Music share playlist IDs and one listening slot. */
+export function youtubeTrackerPlaylistId(raw: string): string | null {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" || !["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(u.hostname) ||
+        !["/playlist", "/watch"].includes(u.pathname) || u.searchParams.getAll("list").length !== 1) return null;
+    const id = u.searchParams.get("list") ?? "";
+    return YOUTUBE_ID.test(id) ? id : null;
+  } catch { return null; }
+}
+const idPattern = (platform: TrackerPlatform) => platform === "youtube" ? YOUTUBE_ID : platform === "apple_music" ? APPLE_ID : platform === "tidal" ? TIDAL_ID : SPOTIFY_ID;
+const playlistKey = (p: any) => p.platform === "youtube" ? youtubeTrackerPlaylistId(String(p.external_url ?? "")) : p.platform === "tidal" ? tidalPlaylistId(String(p.external_url ?? "")) : p.platform === "apple_music" ? applePlaylistId(String(p.external_url ?? "")) :
   (!p.platform || p.platform === "spotify") && SPOTIFY_ID.test(String(p.spotify_playlist_id ?? "")) ? String(p.spotify_playlist_id) : null;
 
 const secret = () => {
@@ -98,7 +109,7 @@ export function verifyPlayTicket(ticket: string): PlayTicket | null {
       const [version, payload, sig, extra] = ticket.split(".");
       if (version !== "v2" || !payload || !sig || extra || !sameSig(sig, sign("webtracker-play-v2", payload))) return null;
       const t = JSON.parse(Buffer.from(payload, "base64url").toString()) as PlayTicket;
-      if ((!t.platform || !["apple_music", "tidal"].includes(t.platform)) || !idPattern(t.platform!).test(t.playlistId) || !t.trackId.startsWith("ext:") ||
+      if ((!t.platform || !["apple_music", "tidal", "youtube"].includes(t.platform)) || !idPattern(t.platform!).test(t.playlistId) || !t.trackId.startsWith("ext:") ||
           t.trackId.length > 250 || !Number.isFinite(t.startMs) || !Number.isFinite(t.requiredMs)) return null;
       return t;
     }
@@ -164,7 +175,7 @@ export type TrackerSong = {
 };
 
 /** The supported playlists of the member's rooms, with that member's available points on each one. */
-export async function listTrackerPlaylists(admin: any, userId: string) {
+export async function listTrackerPlaylists(admin: any, userId: string, youtubeReady = false) {
   const rooms = await memberRoomIds(admin, userId);
   if (rooms.length === 0) return [];
   const [{ data: playlists }, { data: roomRows }] = await Promise.all([
@@ -173,7 +184,8 @@ export async function listTrackerPlaylists(admin: any, userId: string) {
   ]);
   const roomName = new Map<string, string>((roomRows ?? []).map((r: any) => [r.id as string, String(r.name ?? "")]));
   // Only supported web players with a verified service link are listed.
-  const supportedPlaylists = (playlists ?? []).filter((p: any) => playlistKey(p));
+  // Existing extensions cannot read YouTube yet; do not offer untrackable playlists.
+  const supportedPlaylists = (playlists ?? []).filter((p: any) => (youtubeReady || p.platform !== "youtube") && playlistKey(p));
   const roomPlaylistIds = [...new Set<string>(supportedPlaylists.map((p: any) => String(p.id)))];
   // One SQL call returns the available balance the room page shows (earned - spent + adjustments) instead of truncating play rows.
   const { data: pointRows, error: pointsError } = roomPlaylistIds.length
@@ -204,7 +216,7 @@ export async function listTrackerPlaylists(admin: any, userId: string) {
       room: roomName.get(p.room_id) ?? "",
       points: pointsByServicePlaylist.get(key) ?? 0,
       platform: p.platform ?? "spotify",
-      url: p.platform === "tidal" ? `https://tidal.com/playlist/${id}` : p.platform === "apple_music" ? String(p.external_url) : `https://open.spotify.com/playlist/${id}`,
+      url: p.platform === "youtube" ? String(p.external_url) : p.platform === "tidal" ? `https://tidal.com/playlist/${id}` : p.platform === "apple_music" ? String(p.external_url) : `https://open.spotify.com/playlist/${id}`,
     });
   }
   return out.sort(
@@ -311,7 +323,7 @@ export async function completeTrackerPlay(admin: any, userId: string, ticketText
       .from("beta_stream_points")
       .select("played_at")
       .eq("user_id", userId)
-      .in("source", [WEB_TRACKER_SOURCE, sourceFor("apple_music"), sourceFor("tidal")])
+      .in("source", [WEB_TRACKER_SOURCE, sourceFor("apple_music"), sourceFor("tidal"), sourceFor("youtube")])
       .gte("played_at", new Date(nowMs - 3_600_000).toISOString())
       .limit(1000),
     // While a Last.fm session is running, Last.fm counts the plays; counting here too would double them.

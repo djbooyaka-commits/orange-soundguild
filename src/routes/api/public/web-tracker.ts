@@ -13,13 +13,13 @@ const Body = z.discriminatedUnion("action", [
     key: z.string().min(20).max(400),
     title: z.string().trim().min(1).max(300),
     artist: z.string().trim().max(300).default(""),
-    platform: z.enum(["spotify", "apple_music", "tidal"]).default("spotify"),
+    platform: z.enum(["spotify", "apple_music", "tidal", "youtube"]).default("spotify"),
     trackId: z.string().regex(/^[A-Za-z0-9]{22}$/).nullish(),
     durationMs: z.number().int().min(0).max(4 * 60 * 60 * 1000).nullish(),
     playlistId: z.string().regex(/^[A-Za-z0-9]{22}$/).nullish(),
-    playlistIds: z.array(z.string().max(150).regex(/^(?:[A-Za-z0-9]{22}|pl\.[A-Za-z0-9.-]+|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$/)).max(8).nullish(),
+    playlistIds: z.array(z.string().max(150).regex(/^(?:[A-Za-z0-9_-]{10,150}|pl\.[A-Za-z0-9.-]+|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$/)).max(8).nullish(),
   }),
-  z.object({ action: z.literal("playlists"), key: z.string().min(20).max(400) }),
+  z.object({ action: z.literal("playlists"), key: z.string().min(20).max(400), youtubeReady: z.boolean().default(false) }),
   z.object({ action: z.literal("complete"), key: z.string().min(20).max(400), ticket: z.string().min(20).max(1400) }),
 ]);
 
@@ -52,7 +52,7 @@ export const Route = createFileRoute("/api/public/web-tracker")({
               }),
             );
           }
-          if (d.action === "playlists") return json({ playlists: await tracker.listTrackerPlaylists(supabaseAdmin, userId) });
+          if (d.action === "playlists") return json({ playlists: await tracker.listTrackerPlaylists(supabaseAdmin, userId, d.youtubeReady) });
           return json(await tracker.completeTrackerPlay(supabaseAdmin, userId, d.ticket));
         } catch (error) {
           console.error("web-tracker failed", error);

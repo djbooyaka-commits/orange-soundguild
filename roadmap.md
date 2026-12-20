@@ -80,4 +80,5 @@
 - [x] Web Player Tracker 1.5.0: Tidal picker, isolated status and playlist-scoped points packaged; automated checks passed.
 - [x] Web Player Tracker 1.5.1: runs on tidal.com (the owner's player was not on listen.tidal.com, so 1.5.0 never loaded there), reads the player bar clocks as a fallback; 42 checks pass and the zip matches.
 - [ ] Tidal real full-play check: owner must publish, install 1.5.1, refresh the Tidal tab and test signed-in playback; Tidal blocked the sandbox browser with verification.
-- [ ] Web Player Tracker YouTube: deferred to its own later stage.
+- [x] YouTube foundation: standard YouTube and YouTube Music playlist validation, signed tickets, playlist-scoped credits, service isolation and shared hourly cap; hidden from existing extensions until playback support is ready.
+- [ ] YouTube extension release: deferred to tomorrow's daily allowance by owner scope; add player/ad detection, permissions, isolated tab/status controls, popup, room card and packaged update, then test real playback.

@@ -11,6 +11,7 @@ import {
   ticketState,
   verifyPlayTicket,
   verifyTrackerKey,
+  youtubeTrackerPlaylistId,
 } from "./web-tracker.server";
 
 const uid = "11111111-2222-3333-4444-555555555555";
@@ -310,4 +311,80 @@ test("Tidal shares the hourly cap and respects only Tidal Last.fm sessions", asy
   db.tables["beta_stream_points"] = [];
   db.tables["beta_playlist_tracking_sessions"]!.push({ user_id: uid, playlist_id: "plTidal", stopped_at: null });
   assert.equal((await completeTrackerPlay(db.admin, uid, t.ticket, 1_160_000)).reason, "lastfm_running");
+});
+
+const youtubeId = "PL_YouTube-1234567890";
+const youtubeSong = { ...appleSong, platform: "youtube" as const, playlistIds: [youtubeId] };
+function youtubeDb() {
+  const db = tidalDb();
+  for (const [id, list] of [["plYouTube", youtubeId], ["plYouTubeOther", "PL_Other-1234567890"]]) {
+    db.tables["beta_room_playlists"]!.push({ id, room_id: "room1", platform: "youtube", name: "YouTube list", external_url: `https://music.youtube.com/playlist?list=${list}` });
+    db.tables["beta_room_tracks"]!.push({ room_id: "room1", playlist_id: id, spotify_track_id: "ext:artist|song", track_name: "Song", artist_name: "Artist" });
+  }
+  return db;
+}
+test("YouTube and Music accept only genuine HTTPS playlist links", () => {
+  for (const host of ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"]) {
+    assert.equal(youtubeTrackerPlaylistId(`https://${host}/playlist?list=${youtubeId}`), youtubeId);
+    assert.equal(youtubeTrackerPlaylistId(`https://${host}/watch?v=abcdefghijk&list=${youtubeId}`), youtubeId);
+  }
+  for (const url of [`https://youtube.com.evil.test/playlist?list=${youtubeId}`, `http://www.youtube.com/playlist?list=${youtubeId}`, "https://www.youtube.com/watch?v=abcdefghijk", `https://www.youtube.com/channel?list=${youtubeId}`, `https://www.youtube.com/playlist?list=${youtubeId}&list=other`, "https://www.youtube.com/playlist?list=bad!", "not a url"]) assert.equal(youtubeTrackerPlaylistId(url), null);
+});
+test("YouTube playlists stay hidden from older extensions until playback support opts in", async () => {
+  const db = youtubeDb();
+  assert.equal((await listTrackerPlaylists(db.admin, uid)).some((p) => p.platform === "youtube"), false);
+  const list = await listTrackerPlaylists(db.admin, uid, true);
+  assert.equal(list.find((p) => p.id === youtubeId)?.url, `https://music.youtube.com/playlist?list=${youtubeId}`);
+  assert.equal(list.filter((p) => p.platform === "youtube").length, 2);
+});
+test("YouTube credits only its streamed playlist after 80%, and rejects altered or reused tickets", async () => {
+  const db = youtubeDb();
+  const play = await startTrackerPlay(db.admin, uid, youtubeSong, 1_000_000);
+  assert.ok(play.matched);
+  if (!play.matched) return;
+  assert.equal(verifyPlayTicket(play.ticket)?.trackId, "ext:artist|song");
+  assert.equal((await completeTrackerPlay(db.admin, uid, play.ticket, 1_159_000)).reason, "too_early");
+  assert.equal((await completeTrackerPlay(db.admin, uid, play.ticket, 1_160_000)).credited, 1);
+  assert.deepEqual(db.saved.map((r) => [r.playlist_id, r.source]), [["plYouTube", "web_extension:youtube"]]);
+  assert.equal((await completeTrackerPlay(db.admin, uid, play.ticket, 1_161_000)).credited, 0);
+  const [v, payload, sig] = play.ticket.split(".");
+  for (const edited of [Buffer.from(payload!, "base64url").toString().replace('"youtube"', '"tidal"'), Buffer.from(payload!, "base64url").toString().replace(youtubeId, "PL_Other-1234567890")]) {
+    assert.equal(verifyPlayTicket(`${v}.${Buffer.from(edited).toString("base64url")}.${sig}`), null);
+  }
+});
+test("YouTube counts alongside other services but YouTube and Music cannot overlap", async () => {
+  const db = youtubeDb();
+  const youtube = await startTrackerPlay(db.admin, uid, youtubeSong, 1_000_000);
+  const music = await startTrackerPlay(db.admin, uid, youtubeSong, 1_001_000);
+  const tidal = await startTrackerPlay(db.admin, uid, tidalSong, 1_002_000);
+  const apple = await startTrackerPlay(db.admin, uid, appleSong, 1_003_000);
+  const spotify = await startTrackerPlay(db.admin, uid, { ...appleSong, platform: "spotify", trackId: track, playlistIds: [playlist] }, 1_004_000);
+  assert.ok(youtube.matched && music.matched && tidal.matched && apple.matched && spotify.matched);
+  if (!youtube.matched || !music.matched || !tidal.matched || !apple.matched || !spotify.matched) return;
+  for (const p of [youtube, tidal, apple, spotify]) assert.equal((await completeTrackerPlay(db.admin, uid, p.ticket, 1_164_000)).credited, 1);
+  assert.equal((await completeTrackerPlay(db.admin, uid, music.ticket, 1_165_000)).reason, "overlap");
+});
+test("YouTube and existing services share the hourly cap", async () => {
+  for (const cappedPlatform of ["youtube", "apple_music"] as const) {
+    const db = youtubeDb();
+    db.tables["beta_stream_points"] = Array.from({ length: 40 }, (_, i) => ({ user_id: uid, source: i % 2 ? "web_extension:youtube" : "web_extension", played_at: new Date(900_000 + i * 1000).toISOString() }));
+    const p = await startTrackerPlay(db.admin, uid, cappedPlatform === "youtube" ? youtubeSong : appleSong, 1_000_000);
+    assert.ok(p.matched);
+    if (p.matched) assert.equal((await completeTrackerPlay(db.admin, uid, p.ticket, 1_160_000)).reason, "hourly_limit");
+  }
+});
+test("YouTube respects only its own Last.fm sessions and cannot count unknown playlists or songs", async () => {
+  const db = youtubeDb();
+  assert.equal((await startTrackerPlay(db.admin, uid, { ...youtubeSong, playlistIds: [] })).reason, "no_playlist");
+  assert.equal((await startTrackerPlay(db.admin, uid, { ...youtubeSong, playlistIds: ["PL_NotMine-1234567890"] })).reason, "playlist_not_in_rooms");
+  assert.equal((await startTrackerPlay(db.admin, uid, { ...youtubeSong, title: "Unknown song" })).reason, "not_on_playlist");
+  db.tables["beta_playlist_tracking_sessions"]!.push({ user_id: uid, playlist_id: "plTidal", stopped_at: null });
+  const p = await startTrackerPlay(db.admin, uid, youtubeSong, 1_000_000);
+  assert.ok(p.matched);
+  if (!p.matched) return;
+  assert.equal((await completeTrackerPlay(db.admin, uid, p.ticket, 1_160_000)).credited, 1);
+  db.tables["beta_playlist_tracking_sessions"]!.push({ user_id: uid, playlist_id: "plYouTube", stopped_at: null });
+  const next = await startTrackerPlay(db.admin, uid, youtubeSong, 1_200_000);
+  assert.ok(next.matched);
+  if (next.matched) assert.equal((await completeTrackerPlay(db.admin, uid, next.ticket, 1_360_000)).reason, "lastfm_running");
 });
