@@ -180,3 +180,66 @@ test("the tracker runs on tidal.com, where Tidal serves its web player", async (
   }
   assert.equal(w.state["nowTidal"]?.title, "Baddadan");
 });
+
+test("YouTube opens on the requested player and keeps other service tabs unchanged", async () => {
+  const w = worker({ youtubeTab: 50, spotifyTab: 10, chosen: { id: "Spotify" } });
+  const id = "PLYoutube123456";
+  for (const host of ["www.youtube.com", "music.youtube.com"]) {
+    assert.equal((await w.send({ type: "open", platform: "youtube", id, name: "YouTube room", url: `https://${host}/playlist?list=${id}` })).ok, true);
+    assert.equal(w.opened.at(-1)?.url, `https://${host}/playlist?list=${id}`);
+    assert.equal(w.opened.at(-1)?.id, 50);
+    assert.equal((await w.send({ type: "status", platform: "youtube", title: "Song", playing: true }, { url: `https://${host}/watch?v=abcdefghijk&list=${id}`, tab: { id: 50 } })).ok, true);
+  }
+  assert.equal(w.state["chosen"]?.id, "Spotify");
+  assert.equal(w.state["nowYoutube"]?.title, "Song");
+  for (const url of ["https://youtube.com.evil.test/playlist?list=" + id, "http://www.youtube.com/playlist?list=" + id, "https://www.youtube.com/playlist?list=DifferentPlaylist", `https://www.youtube.com/playlist?list=${id}&list=${id}`]) {
+    assert.equal((await w.send({ type: "open", platform: "youtube", id, url })).ok, false);
+  }
+  assert.equal((await w.send({ type: "status", platform: "youtube", title: "Spoof" }, { url: "https://evil.test/" })).ok, false);
+});
+
+function youtubePlayer() {
+  let t = 1_000_000;
+  let tick: () => void = () => {};
+  let onMessage: (e: any) => void = () => {};
+  const sent: any[] = [];
+  const location = { origin: "https://www.youtube.com", href: "https://www.youtube.com/watch?v=abcdefghijk&list=PLYoutube123456" };
+  const window = { addEventListener: (_: string, h: any) => { onMessage = h; } };
+  const chrome = { storage: { local: { get: (_: any, cb: any) => cb({}), set: () => {} }, onChanged: { addListener: () => {} } }, runtime: { lastError: null, sendMessage: (m: any, cb: any) => { sent.push(m); cb(m.type === "start" ? { matched: true, ticket: "T", requiredMs: 100_000 } : m.type === "complete" ? { credited: 1 } : { ok: true }); } } };
+  runInNewContext(readFileSync("extension/web-tracker/youtube.js", "utf8"), { location, window, chrome, document: { querySelector: () => null }, Date: { now: () => t }, setInterval: (fn: any) => { tick = fn; }, URL, Promise, Object, Number, String, JSON, Math });
+  return { sent, step: async (data: any) => { t += 1000; onMessage({ source: window, origin: location.origin, data: { source: "osg-tracker-youtube-page", playlist: "PLYoutube123456", videoId: "abcdefghijk", title: "Song", artist: "Artist", position: (t - 1_000_000) / 1000, duration: 125, playing: true, ...data } }); tick(); await Promise.resolve(); await Promise.resolve(); } };
+}
+
+test("a real YouTube full listen counts once with the streamed playlist", async () => {
+  const p = youtubePlayer();
+  for (let i = 0; i < 110; i++) await p.step({});
+  const starts = p.sent.filter((m) => m.type === "start");
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0].platform, "youtube");
+  assert.deepEqual(Array.from(starts[0].playlistIds), ["PLYoutube123456"]);
+  assert.equal(p.sent.filter((m) => m.type === "complete").length, 1);
+});
+
+test("YouTube ads, live streams, pauses, buffering and seeks cannot earn unplayed time", async () => {
+  for (const data of [{ ad: true }, { live: true }, { playing: false }, { position: 5 }, { position: null }, { playlist: "" }]) {
+    const p = youtubePlayer();
+    for (let i = 0; i < 110; i++) await p.step(data);
+    assert.equal(p.sent.filter((m) => m.type === "complete").length, 0, JSON.stringify(data));
+  }
+  const skipped = youtubePlayer();
+  for (let i = 0; i < 20; i++) await skipped.step({ position: i < 5 ? i : 110 + i });
+  assert.equal(skipped.sent.filter((m) => m.type === "complete").length, 0);
+});
+
+test("YouTube ad breaks add no time and playlist or video transitions start a new listen", async () => {
+  const p = youtubePlayer();
+  for (let i = 0; i < 50; i++) await p.step({ position: i });
+  for (let i = 0; i < 100; i++) await p.step({ ad: true, position: i });
+  for (let i = 0; i < 40; i++) await p.step({ position: 50 + i });
+  assert.equal(p.sent.filter((m) => m.type === "complete").length, 0);
+  await p.step({ playlist: "PLDifferent1234", position: 95 });
+  await p.step({ playlist: "PLDifferent1234", videoId: "another1234", position: 0 });
+  const starts = p.sent.filter((m) => m.type === "start");
+  assert.equal(starts.length, 3);
+  assert.deepEqual(Array.from(starts[1].playlistIds), ["PLDifferent1234"]);
+});

@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "OSG Web Player Tracker",
   "short_name": "OSG Tracker",
-  "version": "1.5.1",
-  "description": "Counts full plays from your Orange Sound Guild room playlists on Spotify, Apple Music and Tidal. One tab per service. No Last.fm needed.",
+  "version": "1.6.0",
+  "description": "Counts room playlist songs on Spotify, Apple Music, Tidal, YouTube and YouTube Music. No Last.fm needed.",
   "minimum_chrome_version": "111",
   "icons": {
     "16": "icon16.png",
@@ -30,6 +30,31 @@
     "service_worker": "background.js"
   },
   "content_scripts": [
+    {
+      "matches": [
+        "https://youtube.com/*",
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "youtube-page.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://youtube.com/*",
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "youtube.js"
+      ],
+      "run_at": "document_idle"
+    },
     {
       "matches": [
         "https://tidal.com/*",

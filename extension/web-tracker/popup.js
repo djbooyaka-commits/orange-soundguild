@@ -1,4 +1,5 @@
-chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen", "nowApple", "chosenApple", "nowTidal", "chosenTidal"], (s) => {
+document.getElementById("version").textContent = "v" + chrome.runtime.getManifest().version;
+chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen", "nowApple", "chosenApple", "nowTidal", "chosenTidal", "nowYoutube", "chosenYoutube"], (s) => {
   const account = document.getElementById("account");
   const now = document.getElementById("now");
   const todayEl = document.getElementById("today");
@@ -15,7 +16,9 @@ chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen", "n
   account.textContent = s.username ? "Connected as @" + s.username : "Connected";
   const renderStatus = (raw, now, label) => {
   const n = raw && Date.now() - raw.at < 15000 ? raw : null;
-  if (!n || !n.title) now.textContent = "Pick a " + label + " room playlist below. Keep its tab open.";
+  if (n?.reason === "ad") now.textContent = "Advertisement: waiting for the song. Ads do not count.";
+  else if (n?.reason === "live") now.textContent = "Live streams do not count. Pick a song playlist.";
+  else if (!n || !n.title) now.textContent = "Pick a " + label + " room playlist below. Keep its tab open.";
   else if (n.reason === "preview") now.textContent = "Preview only: sign in to " + label + " and play the full song.";
   else if (n.reason === "unreadable_clock") now.textContent = "Cannot read the playback clock yet. Refresh the " + label + " tab.";
   else if (!n.playing) now.textContent = "Paused: " + n.title;
@@ -34,6 +37,7 @@ chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen", "n
   renderStatus(s.now, now, "Spotify");
   renderStatus(s.nowApple, document.getElementById("nowApple"), "Apple Music");
   renderStatus(s.nowTidal, document.getElementById("nowTidal"), "Tidal");
+  renderStatus(s.nowYoutube, document.getElementById("nowYoutube"), "YouTube / YouTube Music");
   const count = s.day === new Date().toISOString().slice(0, 10) ? Number(s.count) || 0 : 0;
   todayEl.textContent = count + " song" + (count === 1 ? "" : "s") + " counted today in this browser";
 
@@ -47,6 +51,7 @@ chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen", "n
   let all = [];
   const chosenId = s.chosen && s.chosen.id;
   const appleId = s.chosenApple && s.chosenApple.id;
+  const youtubeId = s.chosenYoutube && s.chosenYoutube.id;
   const tidalId = s.chosenTidal && s.chosenTidal.id;
   const draw = () => {
     const q = search.value.trim().toLowerCase();
@@ -58,11 +63,11 @@ chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen", "n
       const points = Math.max(0, Number(p.points) || 0);
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "pl" + (p.id === (p.platform === "tidal" ? tidalId : p.platform === "apple_music" ? appleId : chosenId) ? " on" : "");
+      b.className = "pl" + (p.id === (p.platform === "youtube" ? youtubeId : p.platform === "tidal" ? tidalId : p.platform === "apple_music" ? appleId : chosenId) ? " on" : "");
       b.title = "Open and play " + p.name + " — " + points + " points earned";
       const name = document.createElement("span");
       name.className = "pl-name";
-      name.textContent = p.name + " · " + (p.platform === "tidal" ? "Tidal" : p.platform === "apple_music" ? "Apple Music" : "Spotify");
+      name.textContent = p.name + " · " + (p.platform === "youtube" ? "YouTube" : p.platform === "tidal" ? "Tidal" : p.platform === "apple_music" ? "Apple Music" : "Spotify");
       const earned = document.createElement("span");
       earned.className = "pl-points" + (points > 0 ? " has-points" : "");
       earned.textContent = points + " pts";
@@ -73,7 +78,7 @@ chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen", "n
       });
       list.appendChild(b);
     }
-    if (!all.length) note.textContent = "No Spotify, Apple Music or Tidal playlists in your rooms yet. Join a room on Orange Sound Guild first.";
+    if (!all.length) note.textContent = "No Spotify, Apple Music, Tidal or YouTube playlists in your rooms yet. Join a room on Orange Sound Guild first.";
     else if (!shown.length) note.textContent = "No playlist matches that search.";
     else note.textContent = "";
   };

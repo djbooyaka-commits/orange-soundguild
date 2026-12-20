@@ -1,12 +1,12 @@
 // Talks to Orange Sound Guild for the content scripts and keeps the toolbar badge current.
 const SITES = ["https://orangesoundguild.com", "https://www.orangesoundguild.com", "https://orange-soundguild.lovable.app"];
 const DEFAULT_SITE = SITES[0];
-const service = (p) => p === "apple_music" || p === "tidal" ? p : "spotify";
-const chosenKeys = { spotify: "chosen", apple_music: "chosenApple", tidal: "chosenTidal" };
-const tabKeys = { spotify: "spotifyTab", apple_music: "appleTab", tidal: "tidalTab" };
-const statusKeys = { spotify: "now", apple_music: "nowApple", tidal: "nowTidal" };
+const service = (p) => p === "apple_music" || p === "tidal" || p === "youtube" ? p : "spotify";
+const chosenKeys = { spotify: "chosen", apple_music: "chosenApple", tidal: "chosenTidal", youtube: "chosenYoutube" };
+const tabKeys = { spotify: "spotifyTab", apple_music: "appleTab", tidal: "tidalTab", youtube: "youtubeTab" };
+const statusKeys = { spotify: "now", apple_music: "nowApple", tidal: "nowTidal", youtube: "nowYoutube" };
 // Tidal serves its web player from tidal.com; listen.tidal.com is its older address.
-const hosts = { spotify: ["open.spotify.com"], apple_music: ["music.apple.com"], tidal: ["tidal.com", "www.tidal.com", "listen.tidal.com"] };
+const hosts = { spotify: ["open.spotify.com"], apple_music: ["music.apple.com"], tidal: ["tidal.com", "www.tidal.com", "listen.tidal.com"], youtube: ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"] };
 
 const stored = (keys) => new Promise((resolve) => chrome.storage.local.get(keys, (v) => resolve(v || {})));
 const save = (values) => new Promise((resolve) => chrome.storage.local.set(values, resolve));
@@ -61,7 +61,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return respond({ ok: true });
     }
     if (message.type === "disconnect") {
-      await new Promise((resolve) => chrome.storage.local.remove(["key", "site", "username", "now", "playlists", "playlistsAt", "chosen", "chosenApple", "nowApple", "spotifyTab", "appleTab", "chosenTidal", "nowTidal", "tidalTab"], resolve));
+      await new Promise((resolve) => chrome.storage.local.remove(["key", "site", "username", "now", "playlists", "playlistsAt", "chosen", "chosenApple", "nowApple", "spotifyTab", "appleTab", "chosenTidal", "nowTidal", "tidalTab", "chosenYoutube", "nowYoutube", "youtubeTab"], resolve));
       await badge(null);
       return respond({ ok: true });
     }
@@ -81,7 +81,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message.type === "playlists") {
       const s = await stored(["playlists", "playlistsAt"]);
       if (!message.fresh && Array.isArray(s.playlists) && Date.now() - Number(s.playlistsAt || 0) < 10 * 60 * 1000) return respond({ playlists: s.playlists });
-      const reply = await call({ action: "playlists" });
+      const reply = await call({ action: "playlists", youtubeReady: true });
       if (reply && Array.isArray(reply.playlists)) {
         await save({ playlists: reply.playlists, playlistsAt: Date.now() });
         return respond({ playlists: reply.playlists });
@@ -93,7 +93,14 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       const id = String(message.id || "");
       const platform = service(message.platform);
       let url;
-      if (platform === "tidal") {
+      if (platform === "youtube") {
+        if (!/^[A-Za-z0-9_-]{10,100}$/.test(id)) return respond({ ok: false });
+        try {
+          const u = new URL(String(message.url || ""));
+          if (u.protocol !== "https:" || !hosts.youtube.includes(u.hostname) || !["/playlist", "/watch"].includes(u.pathname) || u.searchParams.getAll("list").length !== 1 || u.searchParams.get("list") !== id) return respond({ ok: false });
+          url = u.origin + "/playlist?list=" + encodeURIComponent(id);
+        } catch (_) { return respond({ ok: false }); }
+      } else if (platform === "tidal") {
         if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return respond({ ok: false });
         url = "https://tidal.com/playlist/" + id;
       } else if (platform === "apple_music") {
@@ -134,8 +141,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       const state = { playing: !!message.playing, title: String(message.title || ""), artist: String(message.artist || ""), tracked: !!message.tracked, counted: !!message.counted, reason: String(message.reason || ""), playlist: String(message.playlist || ""), percent: Number(message.percent) || 0, at: Date.now(), tabId: sender.tab?.id };
       await save({ [statusKey]: state });
       if (sender.tab && typeof sender.tab.id === "number") await save({ [tabKeys[platform]]: sender.tab.id });
-      const both = await stored(["now", "nowApple", "nowTidal"]);
-      await badge([both.now, both.nowApple, both.nowTidal].find((n) => n && n.playing && n.tracked && Date.now() - n.at < 15000) || state);
+      const both = await stored(["now", "nowApple", "nowTidal", "nowYoutube"]);
+      await badge([both.now, both.nowApple, both.nowTidal, both.nowYoutube].find((n) => n && n.playing && n.tracked && Date.now() - n.at < 15000) || state);
       return respond({ ok: true });
     }
     respond(null);

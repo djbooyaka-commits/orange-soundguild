@@ -10,3 +10,4 @@
 
 - Tidal uses its own reader and chosenTidal/tidalTab/nowTidal state, native audio or readable time sliders, and web_extension:tidal credits; known playback context replaces stale selections, and a merely viewed playlist is not evidence of playback.
 \n- Tidal content scripts and the status sender check cover tidal.com, www.tidal.com and listen.tidal.com, and playlists open on tidal.com; Tidal moved its web player there, and an unmatched address means the reader never loads.\n
+- YouTube and YouTube Music share chosenYoutube/youtubeTab/nowYoutube; accept only the active video matching the watch URL and its list parameter. Count bounded real clock movement, never ads, live streams, buffering or seeks; mirror the importer title cleanup for external song matching.
