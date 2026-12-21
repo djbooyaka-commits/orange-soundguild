@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand"
 	"net/http"
 	"strings"
 	"time"
@@ -13,6 +14,61 @@ import (
 type RotationPlaylist struct {
 	Name, ID string
 	Duration time.Duration
+}
+
+type rotationChoice struct {
+	Playlist RotationPlaylist
+	Selected bool
+}
+
+// Selection follows playlist IDs, not row numbers, when links are edited or reordered.
+func rotationChoices(items []RotationPlaylist, excluded string) []rotationChoice {
+	off := map[string]bool{}
+	for _, id := range strings.Fields(excluded) {
+		off[id] = true
+	}
+	seen := map[string]bool{}
+	var rows []rotationChoice
+	for _, p := range items {
+		if !seen[p.ID] {
+			rows = append(rows, rotationChoice{p, !off[p.ID]})
+			seen[p.ID] = true
+		}
+	}
+	return rows
+}
+
+func excludedRotationIDs(rows []rotationChoice) string {
+	var ids []string
+	for _, row := range rows {
+		if !row.Selected {
+			ids = append(ids, row.Playlist.ID)
+		}
+	}
+	return strings.Join(ids, "\n")
+}
+
+func selectAllRotation(rows []rotationChoice, selected bool) {
+	for i := range rows {
+		rows[i].Selected = selected
+	}
+}
+
+// Shuffle only the selected playback snapshot, never the checklist or submission queue.
+func selectedRotation(rows []rotationChoice, shuffle bool, rng *rand.Rand) ([]RotationPlaylist, error) {
+	var items []RotationPlaylist
+	for _, row := range rows {
+		if row.Selected {
+			items = append(items, row.Playlist)
+		}
+	}
+	if len(items) == 0 {
+		return nil, fmt.Errorf("Tick at least one playlist before starting rotation")
+	}
+	if shuffle {
+		rng.Shuffle(len(items), func(i, j int) { items[i], items[j] = items[j], items[i] })
+	}
+	return items, nil
 }
 
 // Links are explicit, not inferred from submission queues: playback never changes submissions.

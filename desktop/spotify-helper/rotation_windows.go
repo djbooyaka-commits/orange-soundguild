@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"math/rand"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -19,8 +20,17 @@ import (
 
 func (a *App) rotationTab() TabPage {
 	return TabPage{Title: "Playlist rotator", Layout: VBox{}, Children: []Widget{
-		Label{Text: "1. Paste your Spotify playlist links below, one per line. 2. Click Start rotation. The Helper presses Play and switches by itself."},
-		TextEdit{AssignTo: &a.rotationText, VScroll: true},
+		Label{Text: "Paste playlist links, one per line. Click Update checklist, tick the playlists to play, then Start rotation."},
+		TextEdit{AssignTo: &a.rotationText, VScroll: true, MinSize: Size{Height: 55}, MaxSize: Size{Height: 80}},
+		Composite{Layout: HBox{}, Children: []Widget{
+			PushButton{AssignTo: &a.rotationRefresh, Text: "Update checklist", OnClicked: a.refreshRotationChecklist},
+			PushButton{AssignTo: &a.rotationSelectAll, Text: "Select All", OnClicked: func() { a.setAllRotation(true) }},
+			PushButton{AssignTo: &a.rotationClearAll, Text: "Clear All", OnClicked: func() { a.setAllRotation(false) }},
+		}},
+		TableView{AssignTo: &a.rotationList, CheckBoxes: true, MinSize: Size{Height: 100}, Columns: []TableViewColumn{
+			{Title: "Playlist", Width: 220}, {Title: "Spotify link", Width: 390},
+		}},
+		CheckBox{AssignTo: &a.rotationShuffle, Text: "Shuffle playlist play order", OnCheckedChanged: func() { a.saveRotationPreferences() }},
 		Composite{Layout: HBox{}, Children: []Widget{Label{Text: "Switch every (minutes):"}, NumberEdit{AssignTo: &a.rotationMinutes, Value: rotationMinutesValue(180), MinValue: 1, MaxValue: 10080, Decimals: 0}}},
 		Label{Text: "Timer mode does not detect playlist completion. Keep Spotify repeat and autoplay off. Pauses do not pause this timer."},
 		Composite{Layout: HBox{}, Children: []Widget{
@@ -31,7 +41,7 @@ func (a *App) rotationTab() TabPage {
 			}},
 		}},
 		PushButton{AssignTo: &a.rotationConfirm, Text: "Music is playing — start countdown", Visible: false, Enabled: false, OnClicked: a.confirmRotation},
-		Label{AssignTo: &a.rotationStatus, Text: "Stopped. Paste links, then click Start rotation. 180 minutes = 3 hours. Keep this Helper and Spotify open."},
+		Label{AssignTo: &a.rotationStatus, Text: "Stopped. Tick playlists, then Start rotation. 180 minutes = 3 hours. Keep this Helper and Spotify open."},
 	}}
 }
 func (a *App) stopRotation() {
@@ -48,6 +58,7 @@ func (a *App) stopRotation() {
 		a.rotationConfirm.SetVisible(false)
 		a.rotationText.SetEnabled(true)
 		a.rotationMinutes.SetEnabled(true)
+		a.enableRotationChecklist(true)
 	}
 }
 func (a *App) startRotation() {
@@ -58,7 +69,13 @@ func (a *App) startRotation() {
 		a.rotationStatus.SetText("Finish the current paste before starting rotation.")
 		return
 	}
-	items, err := parseRotation(a.rotationText.Text(), false)
+	if a.rotationChecklist == nil || a.rotationLoadedText != a.rotationText.Text() {
+		a.refreshRotationChecklist()
+	}
+	if a.rotationChecklist == nil || a.rotationLoadedText != a.rotationText.Text() {
+		return
+	}
+	items, err := selectedRotation(a.rotationChecklist.rows, a.rotationShuffle.Checked(), rand.New(rand.NewSource(time.Now().UnixNano())))
 	if err != nil {
 		a.rotationStatus.SetText(err.Error())
 		return
@@ -69,6 +86,8 @@ func (a *App) startRotation() {
 		s.HoldingPlaylist = a.holdingPlaylist.Text()
 		s.RotationText = a.rotationText.Text()
 		s.RotationMinutes = int(a.rotationMinutes.Value())
+		s.RotationExcluded = excludedRotationIDs(a.rotationChecklist.rows)
+		s.RotationShuffle = a.rotationShuffle.Checked()
 		err = saveSettings(path, s)
 	}
 	if err != nil {
@@ -80,6 +99,7 @@ func (a *App) startRotation() {
 	a.rotationStop.SetEnabled(true)
 	a.rotationText.SetEnabled(false)
 	a.rotationMinutes.SetEnabled(false)
+	a.enableRotationChecklist(false)
 	a.openRotationPlaylist()
 }
 func (a *App) confirmRotation() {

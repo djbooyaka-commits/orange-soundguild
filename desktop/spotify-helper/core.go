@@ -47,10 +47,12 @@ func prioritizeWaitingPlaylists(playlists []Playlist) {
 
 // Settings hold only non-secret preferences; the desktop key is never written to disk.
 type Settings struct {
-	HoldingPlaylist string `json:"holding_playlist"`
-	RotationText    string `json:"rotation_text,omitempty"`
-	RotationMinutes int    `json:"rotation_minutes,omitempty"`
-	RotationRuntime bool   `json:"rotation_runtime,omitempty"`
+	HoldingPlaylist  string `json:"holding_playlist"`
+	RotationText     string `json:"rotation_text,omitempty"`
+	RotationMinutes  int    `json:"rotation_minutes,omitempty"`
+	RotationRuntime  bool   `json:"rotation_runtime,omitempty"`
+	RotationExcluded string `json:"rotation_excluded,omitempty"`
+	RotationShuffle  bool   `json:"rotation_shuffle,omitempty"`
 }
 
 func settingsPath() (string, error) {

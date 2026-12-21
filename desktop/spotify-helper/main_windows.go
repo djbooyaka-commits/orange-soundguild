@@ -14,31 +14,37 @@ import (
 )
 
 type App struct {
-	window                              *walk.MainWindow
-	key                                 *walk.LineEdit
-	list                                *walk.ListBox
-	tracks                              *walk.TextEdit
-	manual                              *walk.TextEdit
-	playlist                            *walk.LineEdit
-	holdingPlaylist                     *walk.LineEdit
-	holdingButton                       *walk.PushButton
-	confirmationPanel                   *walk.Composite
-	confirmationText                    *walk.Label
-	confirmationYes, confirmationNo     *walk.PushButton
-	pending                             pasteConfirmation
-	status                              *walk.Label
-	loadButton, addButton, manualButton *walk.PushButton
-	data                                []Playlist
-	busy                                bool
-	rotation                            rotationState
-	rotationText                        *walk.TextEdit
-	rotationMinutes                     *walk.NumberEdit
-	rotationToggle                      *walk.PushButton
-	rotationStop                        *walk.PushButton
-	rotationConfirm                     *walk.PushButton
-	rotationStatus                      *walk.Label
-	rotationCancel                      context.CancelFunc
-	rotationGeneration                  int
+	window                                               *walk.MainWindow
+	key                                                  *walk.LineEdit
+	list                                                 *walk.ListBox
+	tracks                                               *walk.TextEdit
+	manual                                               *walk.TextEdit
+	playlist                                             *walk.LineEdit
+	holdingPlaylist                                      *walk.LineEdit
+	holdingButton                                        *walk.PushButton
+	confirmationPanel                                    *walk.Composite
+	confirmationText                                     *walk.Label
+	confirmationYes, confirmationNo                      *walk.PushButton
+	pending                                              pasteConfirmation
+	status                                               *walk.Label
+	loadButton, addButton, manualButton                  *walk.PushButton
+	data                                                 []Playlist
+	busy                                                 bool
+	rotation                                             rotationState
+	rotationText                                         *walk.TextEdit
+	rotationList                                         *walk.TableView
+	rotationChecklist                                    *rotationChecklistModel
+	rotationRefresh, rotationSelectAll, rotationClearAll *walk.PushButton
+	rotationShuffle                                      *walk.CheckBox
+	rotationLoadedText                                   string
+	rotationExcluded                                     string
+	rotationMinutes                                      *walk.NumberEdit
+	rotationToggle                                       *walk.PushButton
+	rotationStop                                         *walk.PushButton
+	rotationConfirm                                      *walk.PushButton
+	rotationStatus                                       *walk.Label
+	rotationCancel                                       context.CancelFunc
+	rotationGeneration                                   int
 }
 
 func (a *App) message(text string) { a.window.Synchronize(func() { a.status.SetText(text) }) }
@@ -238,7 +244,7 @@ func main() {
 	}
 	a := &App{}
 	err := (MainWindow{
-		AssignTo: &a.window, Title: "OSG Spotify Helper " + strings.TrimSpace(embeddedVersion), MinSize: Size{Width: 640, Height: 520}, Size: Size{Width: 760, Height: 600}, Layout: VBox{},
+		AssignTo: &a.window, Title: "OSG Spotify Helper " + strings.TrimSpace(embeddedVersion), MinSize: Size{Width: 700, Height: 700}, Size: Size{Width: 800, Height: 780}, Layout: VBox{},
 		Children: []Widget{
 			Composite{Layout: HBox{}, Children: []Widget{
 				Label{Text: "Desktop key:"}, LineEdit{AssignTo: &a.key, PasswordMode: true},
@@ -280,6 +286,11 @@ func main() {
 		a.holdingPlaylist.SetText(s.HoldingPlaylist)
 		a.rotationText.SetText(s.RotationText)
 		a.rotationMinutes.SetValue(rotationMinutesValue(s.RotationMinutes))
+		a.rotationExcluded = s.RotationExcluded
+		a.rotationShuffle.SetChecked(s.RotationShuffle)
+		if strings.TrimSpace(s.RotationText) != "" {
+			a.refreshRotationChecklist()
+		}
 	}
 	// Update only on opening, before a paste or confirmation can be interrupted.
 	go a.window.Synchronize(func() { a.checkForUpdate() })

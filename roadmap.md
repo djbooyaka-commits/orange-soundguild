@@ -63,6 +63,9 @@
 - [ ] Full-playlist switching: deferred by the owner in favor of the three-hour timer; no reliable completion signal without Spotify API.
 - [ ] Phone playback rotator: deferred until the owner confirms the PC version is good.
 
+- [x] Spotify Helper 1.3.0: playlist checklist, Select All / Clear All, saved selections and shuffle play order; 25 race-checked tests, Windows compilation and served executable/manifest checks passed.
+- [ ] Spotify Helper 1.3.0 Windows check: owner must publish, update the Helper, test ticking playlists and shuffle, restart to check saved choices, and confirm Spotify playback; the sandbox cannot run the native Windows app.
+
 - [x] Spotify Helper 1.2.7: corrected number-control startup values and inline Yes/No confirmation; race-checked Go tests, Windows compilation, and matching executable/manifest verified. Actual startup and paste confirmation require owner testing on Windows.
 - [x] Spotify Helper 1.2.8: plain links or optional names, separate Start/Stop controls and visible countdown; Go race tests and Windows packaging passed. Actual Spotify playback and Windows controls need owner testing.
 
