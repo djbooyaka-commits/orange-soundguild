@@ -137,7 +137,7 @@ function tidalPlayer() {
   const window = { location: { origin: "https://listen.tidal.com", pathname: "/playlist/11111111-2222-3333-4444-555555555555" }, addEventListener: (_: string, h: any) => { onMessage = h; } };
   const chrome = { storage: { local: { get: (_: any, cb: any) => cb({}), set: () => {} }, onChanged: { addListener: () => {} } }, runtime: { lastError: null, sendMessage: (m: any, cb: any) => { sent.push(m); cb(m.type === "start" ? { matched: true, ticket: "T", requiredMs: 100_000 } : m.type === "complete" ? { credited: 1 } : { ok: true }); } } };
   runInNewContext(readFileSync("extension/web-tracker/tidal.js", "utf8"), { window, chrome, document: { querySelector: () => null, addEventListener: () => {} }, Date: { now: () => t }, setInterval: (fn: any) => { tick = fn; }, Promise, Object, Number, String, JSON, Math });
-  return { sent, step: async (data: any) => { t += 1000; onMessage({ source: window, origin: window.location.origin, data: { source: "osg-tracker-tidal-page", playlist: "11111111-2222-3333-4444-555555555555", title: "Song", artist: "Artist", position: 5, duration: 125, playing: true, ...data } }); tick(); await Promise.resolve(); await Promise.resolve(); } };
+  return { sent, step: async (data: any, ms = 1000) => { t += ms; onMessage({ source: window, origin: window.location.origin, data: { source: "osg-tracker-tidal-page", playlist: "11111111-2222-3333-4444-555555555555", title: "Song", artist: "Artist", position: 5, duration: 125, playing: true, ...data } }); tick(); await Promise.resolve(); await Promise.resolve(); } };
 }
 test("Tidal real listening counts despite a stalled clock", async () => {
   const p = tidalPlayer();
@@ -207,7 +207,7 @@ function youtubePlayer() {
   const window = { addEventListener: (_: string, h: any) => { onMessage = h; } };
   const chrome = { storage: { local: { get: (_: any, cb: any) => cb({}), set: () => {} }, onChanged: { addListener: () => {} } }, runtime: { lastError: null, sendMessage: (m: any, cb: any) => { sent.push(m); cb(m.type === "start" ? { matched: true, ticket: "T", requiredMs: 100_000 } : m.type === "complete" ? { credited: 1 } : { ok: true }); } } };
   runInNewContext(readFileSync("extension/web-tracker/youtube.js", "utf8"), { location, window, chrome, document: { querySelector: () => null }, Date: { now: () => t }, setInterval: (fn: any) => { tick = fn; }, URL, Promise, Object, Number, String, JSON, Math });
-  return { sent, step: async (data: any) => { t += 1000; onMessage({ source: window, origin: location.origin, data: { source: "osg-tracker-youtube-page", playlist: "PLYoutube123456", videoId: "abcdefghijk", title: "Song", artist: "Artist", position: (t - 1_000_000) / 1000, duration: 125, playing: true, ...data } }); tick(); await Promise.resolve(); await Promise.resolve(); } };
+  return { sent, step: async (data: any, ms = 1000) => { t += ms; onMessage({ source: window, origin: location.origin, data: { source: "osg-tracker-youtube-page", playlist: "PLYoutube123456", videoId: "abcdefghijk", title: "Song", artist: "Artist", position: (t - 1_000_000) / 1000, duration: 125, playing: true, ...data } }); tick(); await Promise.resolve(); await Promise.resolve(); } };
 }
 
 test("a real YouTube full listen counts once with the streamed playlist", async () => {
@@ -239,9 +239,52 @@ test("YouTube ad breaks add no time and playlist or video transitions start a ne
   assert.equal(p.sent.filter((m) => m.type === "complete").length, 0);
   await p.step({ playlist: "PLDifferent1234", position: 95 });
   await p.step({ playlist: "PLDifferent1234", videoId: "another1234", position: 0 });
+  await p.step({ playlist: "PLDifferent1234", videoId: "another1234", position: 1 });
   const starts = p.sent.filter((m) => m.type === "start");
   assert.equal(starts.length, 3);
   assert.deepEqual(Array.from(starts[1].playlistIds), ["PLDifferent1234"]);
+});
+
+test("YouTube keeps counting when the tab's timer runs slow or unevenly", async () => {
+  const slow = youtubePlayer();
+  for (let i = 0; i < 2; i++) await slow.step({});
+  for (let i = 0; i < 6; i++) await slow.step({}, 20_000);
+  await slow.step({});
+  assert.equal(slow.sent.filter((m) => m.type === "complete").length, 1);
+
+  // Readings that repeat and then jump two seconds still add up to the real time played.
+  const uneven = youtubePlayer();
+  for (let i = 0; i < 110; i++) await uneven.step({ position: i - (i % 2) });
+  assert.equal(uneven.sent.filter((m) => m.type === "complete").length, 1);
+
+  const asleep = youtubePlayer();
+  for (let i = 0; i < 2; i++) await asleep.step({});
+  for (let i = 0; i < 3; i++) await asleep.step({}, 80_000);
+  assert.equal(asleep.sent.filter((m) => m.type === "complete").length, 0);
+
+  const fast = youtubePlayer();
+  for (let i = 0; i < 60; i++) await fast.step({ position: i * 2 });
+  assert.equal(fast.sent.filter((m) => m.type === "complete").length, 0);
+});
+
+test("every YouTube song after the first is measured against its own length and playlist", async () => {
+  const p = youtubePlayer();
+  for (let i = 0; i < 105; i++) await p.step({ position: i });
+  assert.equal(p.sent.filter((m) => m.type === "complete").length, 1);
+  // The next song starts: the player names no playlist for a moment and the video element still shows the old length.
+  await p.step({ videoId: "second12345", playlist: "", position: 0, duration: 125 });
+  assert.equal(p.sent.filter((m) => m.type === "start").length, 1);
+  for (let i = 1; i < 108; i++) await p.step({ videoId: "second12345", playlist: "", position: i, duration: 300 });
+  const starts = p.sent.filter((m) => m.type === "start");
+  assert.equal(starts.length, 2);
+  assert.equal(starts[1].durationMs, 300_000);
+  assert.deepEqual(Array.from(starts[1].playlistIds), ["PLYoutube123456"]);
+  assert.equal(p.sent.filter((m) => m.type === "complete").length, 2);
+  // The player's own song length is used at once.
+  await p.step({ videoId: "third123456", position: 0, duration: 300, length: 180 });
+  assert.equal(p.sent.filter((m) => m.type === "start")[2].durationMs, 180_000);
+  const last = p.sent.filter((m) => m.type === "status").pop();
+  assert.equal(last.percent, 0);
 });
 
 function youtubePage(href: string, opts: { musicLayout?: boolean; playerList?: string } = {}) {
@@ -266,6 +309,7 @@ test("YouTube Music's wrapper element does not hide the playing song", () => {
   assert.equal(m.artist, "UK Apache");
   assert.equal(m.playlist, "PLYoutube123456");
   assert.equal(m.playing, true);
+  assert.equal(m.length, null);
 });
 
 test("YouTube Music keeps tracking while browsing, but a mismatched watch address is rejected", () => {

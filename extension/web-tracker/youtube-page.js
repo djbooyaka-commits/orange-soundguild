@@ -36,9 +36,11 @@
       const playlist = valid && list.length === 1 && LIST.test(list[0]) ? list[0] : '';
       const position = video && Number.isFinite(video.currentTime) ? video.currentTime : null;
       const duration = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
+      // The song's own length: the video element still shows the previous song's for a moment after a change.
+      const length = String(details.videoId || '') === id && Number(details.lengthSeconds) > 0 ? Number(details.lengthSeconds) : null;
       const live = !!details.isLiveContent || !!details.isLive || !!data.isLive;
       window.postMessage({ source: 'osg-tracker-youtube-page', title: valid ? title : '', artist: valid ? artist : '', videoId: valid ? id : '', playlist,
-        position, duration, ad, live, playing: valid && !ad && !live && !!video && !video.paused && !video.ended && video.readyState >= 3 }, location.origin);
+        position, duration, length, ad, live, playing: valid && !ad && !live && !!video && !video.paused && !video.ended && video.readyState >= 3 }, location.origin);
     } catch (_) { /* Player is loading. */ }
   };
   send();
