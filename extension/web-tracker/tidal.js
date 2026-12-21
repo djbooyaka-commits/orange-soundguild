@@ -167,7 +167,8 @@
   setInterval(() => {
     const now = read();
     const at = Date.now();
-    const wall = (at - last.at <= 5000 ? at - last.at : 0);
+    // Chrome slows timers in a tab that is not in front; a gap of up to 70 seconds still counts, as on Apple Music.
+    const wall = (at - last.at <= 70000 ? at - last.at : 0);
     if (now.position !== null && last.position !== null && now.position !== last.position) positionMovedAt = at;
     // The playback clock can stall for long stretches while the song keeps playing, so the player's own
     // playing state counts as well as a moving clock. A paused player shows neither.
