@@ -243,3 +243,38 @@ test("YouTube ad breaks add no time and playlist or video transitions start a ne
   assert.equal(starts.length, 3);
   assert.deepEqual(Array.from(starts[1].playlistIds), ["PLDifferent1234"]);
 });
+
+function youtubePage(href: string, opts: { musicLayout?: boolean; playerList?: string } = {}) {
+  const posted: any[] = [];
+  const real = { classList: { contains: () => false }, getVideoData: () => ({ video_id: "abcdefghijk", title: "Original Nuttah 25", author: "UK Apache - Topic", list: opts.playerList ?? "" }),
+    getPlayerResponse: () => ({ videoDetails: { videoId: "abcdefghijk", title: "Original Nuttah 25", author: "UK Apache - Topic" } }), getPlaylistId: () => opts.playerList ?? "" };
+  const outer = { classList: { contains: () => false } }; // YouTube Music's wrapper: same id, no player methods.
+  const video = { currentTime: 45, duration: 200, paused: false, ended: false, readyState: 4 };
+  const document = {
+    querySelectorAll: (sel: string) => sel === "#movie_player" ? [real] : sel === "#player" ? (opts.musicLayout ? [outer, real] : [real]) : [],
+    querySelector: (sel: string) => sel.startsWith("video") ? video : null,
+  };
+  const u = new URL(href);
+  runInNewContext(readFileSync("extension/web-tracker/youtube-page.js", "utf8"), { document, location: { href, origin: u.origin, hostname: u.hostname }, navigator: {},
+    window: { postMessage: (m: any) => posted.push(m) }, setInterval: () => 0, URL, Number, String });
+  return posted[0];
+}
+
+test("YouTube Music's wrapper element does not hide the playing song", () => {
+  const m = youtubePage("https://music.youtube.com/watch?v=abcdefghijk&list=PLYoutube123456", { musicLayout: true });
+  assert.equal(m.title, "Original Nuttah 25");
+  assert.equal(m.artist, "UK Apache");
+  assert.equal(m.playlist, "PLYoutube123456");
+  assert.equal(m.playing, true);
+});
+
+test("YouTube Music keeps tracking while browsing, but a mismatched watch address is rejected", () => {
+  const browsing = youtubePage("https://music.youtube.com/playlist?list=PLOtherPage12345", { musicLayout: true, playerList: "PLYoutube123456" });
+  assert.equal(browsing.videoId, "abcdefghijk");
+  assert.equal(browsing.playlist, "PLYoutube123456");
+  const wrong = youtubePage("https://music.youtube.com/watch?v=zzzzzzzzzzz&list=PLYoutube123456", { musicLayout: true });
+  assert.equal(wrong.title, "");
+  assert.equal(wrong.playing, false);
+  const plain = youtubePage("https://www.youtube.com/results?search_query=x", { playerList: "PLYoutube123456" });
+  assert.equal(plain.videoId, "");
+});

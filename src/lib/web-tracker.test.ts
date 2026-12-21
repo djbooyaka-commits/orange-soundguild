@@ -20,7 +20,7 @@ test("unsupported platforms and external Spotify placeholders do not show the we
 });
 
 test("the latest installed version is not offered an update", () => {
-  assert.equal(isVersionBelow("1.6.0", WEB_TRACKER_LATEST_VERSION), false);
+  assert.equal(isVersionBelow("1.6.1", WEB_TRACKER_LATEST_VERSION), false);
   assert.equal(isVersionBelow("1.6.1", WEB_TRACKER_LATEST_VERSION), false);
 });
 
