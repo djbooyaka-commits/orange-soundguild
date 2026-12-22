@@ -53,6 +53,10 @@ type Settings struct {
 	RotationRuntime  bool   `json:"rotation_runtime,omitempty"`
 	RotationExcluded string `json:"rotation_excluded,omitempty"`
 	RotationShuffle  bool   `json:"rotation_shuffle,omitempty"`
+	// Room playlist picked per desktop player for the stream tracker (service IDs, not secret).
+	TrackerSpotify string `json:"tracker_spotify,omitempty"`
+	TrackerTidal   string `json:"tracker_tidal,omitempty"`
+	TrackerApple   string `json:"tracker_apple,omitempty"`
 }
 
 func settingsPath() (string, error) {

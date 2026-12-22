@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { CheckCircle2, Download, ExternalLink, Loader2, Puzzle } from "lucide-react";
+import { CheckCircle2, Copy, Download, ExternalLink, Loader2, Monitor, Puzzle } from "lucide-react";
 import { toast } from "sonner";
 import { createWebTrackerKey } from "@/lib/api/web-tracker.functions";
 import { Button } from "@/components/ui/button";
@@ -55,6 +55,15 @@ export function WebTrackerCard() {
     } catch (e) {
       setBusy(false);
       toast.error(e instanceof Error ? e.message : "Could not connect the tracker");
+    }
+  };
+  const copyHelperKey = async () => {
+    try {
+      const { key } = await makeKey();
+      await navigator.clipboard.writeText(key);
+      toast.success("Key copied. Paste it into the box at the top of the Helper.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not copy the key");
     }
   };
   const disconnect = () => window.postMessage({ source: "osg-site", type: "disconnect" }, window.location.origin);
@@ -153,6 +162,25 @@ export function WebTrackerCard() {
           </p>
         </div>
       )}
+      <div className="mt-4 rounded-lg border border-border bg-background p-3">
+        <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+          <Monitor className="h-4 w-4 shrink-0 text-primary" /> Prefer the desktop apps on Windows?
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          The OSG Helper counts songs you play in the Spotify, Tidal and Apple Music desktop apps. Open its{" "}
+          <strong>Stream tracker</strong> tab, paste your key, press Start tracking and pick the playlist you are playing.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline">
+            <a href="/downloads/OSG-Spotify-Helper.exe" download="OSG-Spotify-Helper.exe">
+              <Download /> Download Windows Helper
+            </a>
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => void copyHelperKey()}>
+            <Copy /> Copy my Helper key
+          </Button>
+        </div>
+      </div>
     </section>
   );
 }

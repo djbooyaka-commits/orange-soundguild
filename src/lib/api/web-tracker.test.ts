@@ -10,6 +10,7 @@ import {
   signTrackerKey,
   ticketState,
   verifyPlayTicket,
+  verifyTrackerCaller,
   verifyTrackerKey,
   youtubeTrackerPlaylistId,
 } from "./web-tracker.server";
@@ -387,4 +388,24 @@ test("YouTube respects only its own Last.fm sessions and cannot count unknown pl
   const next = await startTrackerPlay(db.admin, uid, youtubeSong, 1_200_000);
   assert.ok(next.matched);
   if (next.matched) assert.equal((await completeTrackerPlay(db.admin, uid, next.ticket, 1_360_000)).reason, "lastfm_running");
+});
+
+test("the Windows Helper is recognised by a tracker key or a desktop key, and by nothing else", async () => {
+  const { signDesktopKey } = await import("./curator-desktop.server");
+  assert.equal(verifyTrackerCaller(signTrackerKey(uid).key), uid);
+  assert.equal(verifyTrackerCaller(signDesktopKey(uid).key), uid);
+  assert.equal(verifyTrackerCaller(signDesktopKey(uid, Date.now() - 91 * 86_400_000).key), null);
+  assert.equal(verifyTrackerCaller(Buffer.from(`${uid}.${Date.now() + 60_000}.forged`).toString("base64url")), null);
+});
+
+test("a desktop player reports only title and artist: the point goes to the picked playlist and only if the song is on it", async () => {
+  const { admin, saved } = fakeDb();
+  const start = await startTrackerPlay(admin, uid, { title: "Only B", artist: "Artist", trackId: null, durationMs: null, playlistIds: [otherPlaylist] }, 1_000_000);
+  assert.equal(start.matched, true);
+  if (!start.matched) return;
+  // Unknown length needs 2.5 minutes of real time.
+  assert.equal((await completeTrackerPlay(admin, uid, start.ticket, 1_000_000 + 149_000)).reason, "too_early");
+  assert.equal((await completeTrackerPlay(admin, uid, start.ticket, 1_000_000 + 150_000)).credited, 1);
+  assert.deepEqual(saved.map((r) => r.playlist_id), ["plB"]);
+  assert.equal((await startTrackerPlay(admin, uid, { title: "Only B", artist: "Artist", trackId: null, durationMs: null, playlistIds: [playlist] })).reason, "not_on_playlist");
 });

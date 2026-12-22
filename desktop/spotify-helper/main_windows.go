@@ -45,6 +45,16 @@ type App struct {
 	rotationStatus                                       *walk.Label
 	rotationCancel                                       context.CancelFunc
 	rotationGeneration                                   int
+	trackerCombos                                        [3]*walk.ComboBox
+	trackerStatus                                        [3]*walk.Label
+	trackerChoices                                       [3][]trackerPlaylist
+	trackerSlots                                         [3]*trackerSlot
+	trackerStart, trackerStop                            *walk.PushButton
+	trackerInfo                                          *walk.Label
+	trackerOn, trackerFilling                            bool
+	trackerKey                                           string
+	trackerCancel                                        context.CancelFunc
+	trackerGeneration                                    int
 }
 
 func (a *App) message(text string) { a.window.Synchronize(func() { a.status.SetText(text) }) }
@@ -261,6 +271,7 @@ func main() {
 					Label{Text: "After pasting, answer Yes to remove the tracks from your list, or No to keep them."},
 				}},
 				a.rotationTab(),
+				a.trackerTab(),
 				{Title: "Manual links", Layout: VBox{}, Children: []Widget{
 					Label{Text: "Spotify track links:"}, TextEdit{AssignTo: &a.manual, VScroll: true},
 					Label{Text: "Destination Spotify playlist link:"}, LineEdit{AssignTo: &a.playlist},
@@ -297,4 +308,5 @@ func main() {
 	a.runRotationTicker()
 	a.window.Run()
 	a.stopRotation()
+	a.stopTracker()
 }

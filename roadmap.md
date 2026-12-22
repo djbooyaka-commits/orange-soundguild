@@ -87,3 +87,7 @@
 - [x] YouTube extension 1.6.0: both players, active-video/playlist binding, ad/live/seek safeguards, isolated status and tab, room card and matching packaged download; 52 tracker tests and simulated browser checks passed.
 - [x] YouTube extension 1.6.2: listening time is counted per player reading with a real-time budget, each song uses its own length and the last player-named playlist; fixes songs after the first never reaching 80%. 56 tracker tests pass and the zip matches.
 - [ ] YouTube real playback check: owner must publish, reload 1.6.2, open a YouTube or YouTube Music room playlist from the tracker and listen; real account playback is not verified here.
+
+- [x] Spotify Helper 1.4.0: Stream tracker tab for the Spotify, Tidal and Apple Music desktop apps (room playlist picked per app, Spotify follows the running rotator), Helper key on the room page; Go race tests, site rule tests, reader script syntax check and Windows packaging passed.
+- [ ] Spotify Helper 1.4.0 Windows check: owner must publish, update the Helper and play room songs in each desktop app; reading Windows media sessions, the three apps' names and real points could not be exercised in the sandbox.
+- [ ] Helper rotator: retry a failed playlist switch and keep Windows awake while rotating; per-playlist timers (asked 21 Dec, not started).

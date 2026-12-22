@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { matchTrack } from "./lastfm.server";
+import { verifyDesktopKey } from "./curator-desktop.server";
 
 // Web Player Tracker: the browser reports Spotify, Apple Music, Tidal or YouTube playback.
 // Reports come from the member's own browser, so the server decides everything that
@@ -80,6 +81,14 @@ export function verifyTrackerKey(key: string, nowMs = Date.now()): string | null
   } catch {
     return null;
   }
+}
+
+/**
+ * The Windows Helper reports desktop players with the member's tracker key, or with the
+ * curator desktop key already pasted into it; either only names whose listening it is.
+ */
+export function verifyTrackerCaller(key: string, nowMs = Date.now()): string | null {
+  return verifyTrackerKey(key, nowMs) ?? verifyDesktopKey(key, nowMs);
 }
 
 /**

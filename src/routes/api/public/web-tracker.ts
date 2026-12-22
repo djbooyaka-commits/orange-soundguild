@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
-// Used by the OSG Web Player Tracker browser extension. Every call carries a signed
+// Used by the OSG Web Player Tracker browser extension and the Windows Helper's desktop
+// stream tracker. Every call carries a signed
 // member key; it can only report that member's own listening and returns no private data.
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/api/public/web-tracker")({
         const parsed = Body.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return json({ error: "Bad request" }, 400);
         const tracker = await import("@/lib/api/web-tracker.server");
-        const userId = tracker.verifyTrackerKey(parsed.data.key);
+        const userId = tracker.verifyTrackerCaller(parsed.data.key);
         if (!userId) return json({ error: "Tracker is not connected. Press Connect on your room page." }, 401);
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         try {
