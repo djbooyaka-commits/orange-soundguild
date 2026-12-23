@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 function worker(initial: Record<string, any> = {}) {
   const state = { ...initial };
   const opened: any[] = [];
+  const badges: string[] = [];
   let handler: any;
   const chrome = {
     storage: { local: {
@@ -14,13 +15,13 @@ function worker(initial: Record<string, any> = {}) {
       remove: (keys: string[], cb: any) => { keys.forEach((k) => delete state[k]); cb?.(); },
     } },
     runtime: { onMessage: { addListener: (h: any) => { handler = h; } }, onInstalled: { addListener: () => {} }, onStartup: { addListener: () => {} }, lastError: null },
-    action: { setBadgeText: () => {}, setBadgeBackgroundColor: () => {} },
+    action: { setBadgeText: ({ text }: { text: string }) => badges.push(text), setBadgeBackgroundColor: () => {} },
     tabs: { update: (id: number, data: any, cb: any) => { opened.push({ id, ...data }); cb({ windowId: 1 }); }, create: (data: any) => { opened.push(data); } },
     windows: { update: (_id: number, _data: any, cb: any) => cb() },
   };
   runInNewContext(readFileSync("extension/web-tracker/background.js", "utf8"), { chrome, URL, Date, fetch: async () => ({ ok: true, status: 200, json: async () => ({ credited: 1 }) }) });
   const send = (message: any, sender: any = {}) => new Promise<any>((resolve) => handler(message, sender, resolve));
-  return { state, opened, send };
+  return { state, opened, send, badges };
 }
 
 test("opening Apple Music reuses only its own tab and leaves the Spotify selection alone", async () => {
@@ -321,4 +322,42 @@ test("YouTube Music keeps tracking while browsing, but a mismatched watch addres
   assert.equal(wrong.playing, false);
   const plain = youtubePage("https://www.youtube.com/results?search_query=x", { playerList: "PLYoutube123456" });
   assert.equal(plain.videoId, "");
+});
+
+
+test("mute warning survives status updates, clears on unmute and wins over another playing service", async () => {
+  const w = worker({ key: "test" });
+  const sender = { url: "https://music.youtube.com/watch", tab: { id: 50 } };
+  await w.send({ type: "mute", platform: "youtube", muted: true }, sender);
+  await w.send({ type: "status", platform: "youtube", title: "Song", playing: true, tracked: true }, sender);
+  await w.send({ type: "status", platform: "spotify", title: "Other", playing: true, tracked: true }, { url: "https://open.spotify.com/", tab: { id: 10 } });
+  assert.equal(w.state["nowYoutube"].muted, true);
+  assert.equal(w.badges.at(-1), "MUTE");
+  await w.send({ type: "mute", platform: "youtube", muted: false }, sender);
+  assert.equal(w.badges.at(-1), "ON");
+  assert.equal((await w.send({ type: "mute", platform: "youtube", muted: true }, { url: "https://evil.test/" })).ok, false);
+});
+
+test("idle extra tabs cannot replace the active player's mute state", async () => {
+  const w = worker({ key: "test" });
+  const sender = { url: "https://music.youtube.com/", tab: { id: 50 } };
+  await w.send({ type: "status", platform: "youtube", playing: true, tracked: true }, sender);
+  await w.send({ type: "mute", platform: "youtube", muted: true }, sender);
+  await w.send({ type: "mute", platform: "youtube", muted: false }, { url: "https://music.youtube.com/", tab: { id: 51 } });
+  assert.equal(w.state["nowYoutube"].muted, true);
+});
+
+test("mute reader reports each platform's bridge mute state and clears it on unmute", () => {
+  for (const [host, platform, source] of [["music.youtube.com", "youtube", "osg-tracker-youtube-page"], ["music.apple.com", "apple_music", "osg-tracker-page"], ["tidal.com", "tidal", "osg-tracker-tidal-page"], ["open.spotify.com", "spotify", "osg-tracker-page"]]) {
+    let listener: any, tick: any;
+    const sent: any[] = [];
+    const location = { hostname: host, origin: "https://" + host };
+    const window = { addEventListener: (_: string, fn: any) => { listener = fn; } };
+    runInNewContext(readFileSync("extension/web-tracker/mute.js", "utf8"), { location, window, Date, document: { querySelector: () => null }, setInterval: (fn: any) => { tick = fn; }, chrome: { runtime: { lastError: null, sendMessage: (m: any, cb: any) => { sent.push(m); cb(); } } } });
+    for (const muted of [true, false]) {
+      listener({ source: window, origin: location.origin, data: { source, muted } }); tick();
+      assert.equal(sent.at(-1).platform, platform);
+      assert.equal(sent.at(-1).muted, muted);
+    }
+  }
 });

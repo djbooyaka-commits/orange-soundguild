@@ -40,6 +40,9 @@ async function badge(state) {
   if (!key) {
     text = "!";
     color = "#dc2626";
+  } else if (state && state.muted && Date.now() - state.mutedAt < 15000) {
+    text = "MUTE";
+    color = "#d97706";
   } else if (state && state.playing && state.tracked) {
     text = "ON";
     color = "#16a34a";
@@ -130,6 +133,19 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (!reused) chrome.tabs.create({ url, active: true });
       return respond({ ok: true });
     }
+    if (message.type === "mute") {
+      const platform = service(message.platform);
+      if (!sender.url || !hosts[platform].includes(new URL(sender.url).hostname)) return respond({ ok: false });
+      const statusKey = statusKeys[platform];
+      const previous = await stored([statusKey]);
+      const old = previous[statusKey];
+      if (old?.playing && Date.now() - old.at < 15000 && old.tabId !== sender.tab?.id) return respond({ ok: true });
+      await save({ [statusKey]: { ...old, muted: !!message.muted, mutedAt: Date.now(), muteTabId: sender.tab?.id } });
+      const values = await stored(Object.values(statusKeys));
+      const states = Object.values(values);
+      await badge(states.find((n) => n?.muted && Date.now() - n.mutedAt < 15000) || states.find((n) => n?.playing && n.tracked && Date.now() - n.at < 15000));
+      return respond({ ok: true });
+    }
     if (message.type === "status") {
       // Each platform has its own status; an idle tab must not overwrite an actively playing tab.
       const platform = service(message.platform);
@@ -138,11 +154,12 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       const previous = await stored([statusKey]);
       const old = previous[statusKey];
       if (old && old.playing && Date.now() - old.at < 15000 && !message.playing && old.tabId !== sender.tab?.id) return respond({ ok: true });
-      const state = { playing: !!message.playing, title: String(message.title || ""), artist: String(message.artist || ""), tracked: !!message.tracked, counted: !!message.counted, reason: String(message.reason || ""), playlist: String(message.playlist || ""), percent: Number(message.percent) || 0, at: Date.now(), tabId: sender.tab?.id };
+      const state = { muted: old?.muteTabId === sender.tab?.id && !!old?.muted, mutedAt: old?.mutedAt, muteTabId: old?.muteTabId, playing: !!message.playing, title: String(message.title || ""), artist: String(message.artist || ""), tracked: !!message.tracked, counted: !!message.counted, reason: String(message.reason || ""), playlist: String(message.playlist || ""), percent: Number(message.percent) || 0, at: Date.now(), tabId: sender.tab?.id };
       await save({ [statusKey]: state });
       if (sender.tab && typeof sender.tab.id === "number") await save({ [tabKeys[platform]]: sender.tab.id });
       const both = await stored(["now", "nowApple", "nowTidal", "nowYoutube"]);
-      await badge([both.now, both.nowApple, both.nowTidal, both.nowYoutube].find((n) => n && n.playing && n.tracked && Date.now() - n.at < 15000) || state);
+      const states = [both.now, both.nowApple, both.nowTidal, both.nowYoutube];
+      await badge(states.find((n) => n?.muted && Date.now() - n.mutedAt < 15000) || states.find((n) => n && n.playing && n.tracked && Date.now() - n.at < 15000) || state);
       return respond({ ok: true });
     }
     respond(null);

@@ -11,6 +11,10 @@
       .muted { color: #6b7280; font-size: 12px; }
       h2 { font-size: 13px; margin: 12px 0 2px; }
       #search { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 7px 9px; border: 1px solid #fed7aa; border-radius: 8px; font: inherit; }
+      .platforms { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+      .platforms button { font: inherit; font-size: 12px; border: 1px solid #fed7aa; border-radius: 7px; background: #fff; padding: 6px 8px; cursor: pointer; }
+      .platforms button[aria-pressed="true"] { background: #ea580c; color: #fff; border-color: #ea580c; }
+      #muteWarning { background: #fffbeb; border-color: #f59e0b; color: #92400e; }
       #list { max-height: 260px; overflow-y: auto; margin-top: 6px; }
       button.pl { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; text-align: left; margin: 0 0 5px; padding: 8px 10px; border: 1px solid #fed7aa; border-radius: 8px; background: #fff; color: #1f2937; font: inherit; cursor: pointer; }
       button.pl:hover, button.pl:focus-visible { background: #ffedd5; border-color: #ea580c; }
@@ -25,9 +29,17 @@
     <h1>OSG Web Player Tracker <span id="version" class="muted"></span></h1>
     <div class="box"><div id="account"></div></div>
     <div class="box"><strong>Spotify</strong><div id="now"></div><strong>Apple Music</strong><div id="nowApple"></div><strong>Tidal</strong><div id="nowTidal"></div><strong>YouTube / YouTube Music</strong><div id="nowYoutube"></div><div id="today" class="muted"></div></div>
+    <div id="muteWarning" class="box" role="alert" hidden></div>
     <div id="picker" hidden>
       <h2>Play a room playlist</h2>
       <div class="muted">Click one: it opens in its web player. Apple Music and Tidal need sign-in and full playback; if it does not start, press Play. Press Play if YouTube blocks autoplay. Ads and live streams do not count. YouTube and YouTube Music share one listening slot. One tab per service can count together. Your earned points are on the right.</div>
+      <div class="platforms" role="group" aria-label="Playlist service">
+        <button type="button" data-platform="all" aria-pressed="true">All</button>
+        <button type="button" data-platform="spotify" aria-pressed="false">Spotify</button>
+        <button type="button" data-platform="youtube" aria-pressed="false">YouTube</button>
+        <button type="button" data-platform="apple_music" aria-pressed="false">Apple Music</button>
+        <button type="button" data-platform="tidal" aria-pressed="false">Tidal</button>
+      </div>
       <input id="search" type="search" placeholder="Search playlists" aria-label="Search playlists" hidden />
       <div id="list"></div>
       <div id="note" class="muted" role="status"></div>

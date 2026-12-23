@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "OSG Web Player Tracker",
   "short_name": "OSG Tracker",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "Counts room playlist songs on Spotify, Apple Music, Tidal, YouTube and YouTube Music. No Last.fm needed.",
   "minimum_chrome_version": "111",
   "icons": {
@@ -51,6 +51,7 @@
         "https://music.youtube.com/*"
       ],
       "js": [
+        "mute.js",
         "youtube.js"
       ],
       "run_at": "document_idle"
@@ -74,6 +75,7 @@
         "https://listen.tidal.com/*"
       ],
       "js": [
+        "mute.js",
         "tidal.js"
       ],
       "run_at": "document_idle"
@@ -93,6 +95,7 @@
         "https://music.apple.com/*"
       ],
       "js": [
+        "mute.js",
         "apple.js"
       ],
       "run_at": "document_idle"
@@ -112,6 +115,7 @@
         "https://open.spotify.com/*"
       ],
       "js": [
+        "mute.js",
         "spotify.js"
       ],
       "run_at": "document_idle"

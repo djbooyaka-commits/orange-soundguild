@@ -41,6 +41,21 @@ chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen", "n
   const count = s.day === new Date().toISOString().slice(0, 10) ? Number(s.count) || 0 : 0;
   todayEl.textContent = count + " song" + (count === 1 ? "" : "s") + " counted today in this browser";
 
+  const warning = document.getElementById("muteWarning");
+  const refreshMute = (values) => {
+    const names = [["now", "Spotify"], ["nowApple", "Apple Music"], ["nowTidal", "Tidal"], ["nowYoutube", "YouTube"]]
+      .filter(([key]) => values[key]?.muted && Date.now() - values[key].mutedAt < 15000)
+      .map(([, label]) => label);
+    warning.hidden = !names.length;
+    warning.textContent = names.join(", ") + " player is muted. Please unmute the player to help your songs count reliably. If you need quiet, lower your device volume instead.";
+  };
+  refreshMute(s);
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    for (const key of ["now", "nowApple", "nowTidal", "nowYoutube"]) if (changes[key]) s[key] = changes[key].newValue;
+    refreshMute(s);
+  });
+
   // The member's room playlists: one click opens the playlist in Spotify, starts it and tracks it.
   const picker = document.getElementById("picker");
   const list = document.getElementById("list");
@@ -49,6 +64,8 @@ chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen", "n
   picker.hidden = false;
   open.style.display = "none";
   let all = [];
+  let platform = "all";
+  const tabs = [...document.querySelectorAll("[data-platform]")];
   const chosenId = s.chosen && s.chosen.id;
   const appleId = s.chosenApple && s.chosenApple.id;
   const youtubeId = s.chosenYoutube && s.chosenYoutube.id;
@@ -56,6 +73,7 @@ chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen", "n
   const draw = () => {
     const q = search.value.trim().toLowerCase();
     const shown = all
+      .filter((p) => platform === "all" || (p.platform || "spotify") === platform)
       .filter((p) => !q || p.name.toLowerCase().includes(q))
       .sort((a, b) => (Number(b.points) || 0) - (Number(a.points) || 0) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
     list.textContent = "";
@@ -79,9 +97,14 @@ chrome.storage.local.get(["key", "username", "now", "day", "count", "chosen", "n
       list.appendChild(b);
     }
     if (!all.length) note.textContent = "No Spotify, Apple Music, Tidal or YouTube playlists in your rooms yet. Join a room on Orange Sound Guild first.";
-    else if (!shown.length) note.textContent = "No playlist matches that search.";
+    else if (!shown.length) note.textContent = "No playlists match this service and search.";
     else note.textContent = "";
   };
+  for (const tab of tabs) tab.addEventListener("click", () => {
+    platform = tab.dataset.platform;
+    for (const button of tabs) button.setAttribute("aria-pressed", String(button === tab));
+    draw();
+  });
   search.addEventListener("input", draw);
   note.textContent = "Loading your playlists\u2026";
   chrome.runtime.sendMessage({ type: "playlists" }, (reply) => {

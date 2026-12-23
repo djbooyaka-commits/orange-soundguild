@@ -40,7 +40,7 @@
       const length = String(details.videoId || '') === id && Number(details.lengthSeconds) > 0 ? Number(details.lengthSeconds) : null;
       const live = !!details.isLiveContent || !!details.isLive || !!data.isLive;
       window.postMessage({ source: 'osg-tracker-youtube-page', title: valid ? title : '', artist: valid ? artist : '', videoId: valid ? id : '', playlist,
-        position, duration, length, ad, live, playing: valid && !ad && !live && !!video && !video.paused && !video.ended && video.readyState >= 3 }, location.origin);
+        position, duration, length, ad, live, muted: valid && !!video && (video.muted || video.volume === 0), playing: valid && !ad && !live && !!video && !video.paused && !video.ended && video.readyState >= 3 }, location.origin);
     } catch (_) { /* Player is loading. */ }
   };
   send();

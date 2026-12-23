@@ -41,7 +41,7 @@
       const pause = bar && [...bar.querySelectorAll('button')].some((b) => /^pause(?: playback)?$/i.test(b.getAttribute('aria-label') || '') || b.getAttribute('data-test') === 'pause');
       const playing = active ? !active.paused : session && session.playbackState !== 'none' ? session.playbackState === 'playing' : pause ? true : null;
       const preview = !!(active && /preview/i.test(active.currentSrc || '')) || !!(bar && bar.querySelector('[data-test="preview"], [data-testid="preview"]')) || !!(duration && duration <= 30);
-      window.postMessage({ source: 'osg-tracker-tidal-page', title: meta ? String(meta.title || '') : '', artist: meta ? String(meta.artist || '') : '', position, duration, playing, preview }, window.location.origin);
+      window.postMessage({ source: 'osg-tracker-tidal-page', title: meta ? String(meta.title || '') : '', artist: meta ? String(meta.artist || '') : '', position, duration, playing, preview, muted: !!active && (active.muted || active.volume === 0) }, window.location.origin);
     } catch (_) { /* Player not ready. */ }
   };
   send();

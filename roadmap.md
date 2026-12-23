@@ -94,3 +94,5 @@
 
 - [x] Spotify Helper 1.4.1: fresh bounded desktop media readings, curator warnings confined to Curator queue, Stream tracker opens first; 32 Helper tests and Windows compilation passed, matching executable/manifest packaged.
 - [ ] Spotify Helper 1.4.1 real Windows check: owner must play consecutive songs on the regular member account; Windows media sessions cannot run in this sandbox.
+
+- [x] Web Tracker 1.6.3: service filters, mute warning and packaged download; popup/search/unmute checks and 61 tests passed. Real player mute signals need owner testing.

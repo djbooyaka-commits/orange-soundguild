@@ -19,6 +19,7 @@
         artist: item ? String(item.artistName || (item.attributes && item.attributes.artistName) || "") : "",
         playlist: box && /playlist/i.test(String(box.type || "")) ? String(box.id || "") : "",
         preview: inst.isAuthorized === false,
+        muted: typeof inst.volume === "number" ? inst.volume === 0 : null,
       };
     } catch (_) {
       return null;
@@ -61,6 +62,7 @@
           position: clock ? clock.position : null,
           duration: clock ? clock.duration : null,
           nativePlaying: !!live,
+          muted: k && k.muted !== null ? k.muted : active ? active.muted || active.volume === 0 : null,
           playing,
           playlist: k ? k.playlist : "",
           preview: !!(k && k.preview),
