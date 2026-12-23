@@ -148,3 +148,26 @@ func TestRotatorPlaylistWinsWhileRotating(t *testing.T) {
 		t.Fatal("the rotator's current playlist must be used")
 	}
 }
+
+func TestPausedSessionThenFreshTrackResumes(t *testing.T) {
+	s := &trackerSlot{Platform: "spotify"}
+	now := time.Unix(1000, 0)
+	play(t, s, &now, song("Spotify.exe", "Zero Gee", 100000), "PL", 20, 80000)
+	before := s.listened
+	now = now.Add(2 * time.Second)
+	sessions := []mediaSession{{App: "Spotify.exe", Title: "Zero Gee", Status: 5}}
+	s.observe(now, playingSession(sessions, "spotify"), "PL")
+	if s.listened != before || s.Playing {
+		t.Fatal("paused session must not earn listening time")
+	}
+	sessions = append(sessions, *song("Spotify.exe", "Shadow in the Dark", 100000))
+	now = now.Add(2 * time.Second)
+	s.observe(now, playingSession(sessions, "spotify"), "PL")
+	if s.Title != "Shadow in the Dark" || !s.Playing || s.listened != 0 {
+		t.Fatal("fresh playing session must replace the old paused song")
+	}
+	play(t, s, &now, song("Spotify.exe", "Shadow in the Dark", 100000), "PL", 90, 80000)
+	if s.Counted != 1 {
+		t.Fatal("tracking must continue and credit the next song")
+	}
+}

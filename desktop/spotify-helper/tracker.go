@@ -296,19 +296,18 @@ func (s *trackerSlot) statusText() string {
 	if s.Key == "" {
 		return service + ": waiting for a song in the " + service + " desktop app."
 	}
-	paused := ""
 	if !s.Playing {
-		paused = " (paused)"
+		return service + ": paused or waiting for desktop playback. Tracking will resume automatically."
 	}
 	switch s.Phase {
 	case phaseCounting, phaseFinishing:
-		return fmt.Sprintf("%s: listening to %s — %d%% of the way to counting%s.", service, title, s.percent(), paused)
+		return fmt.Sprintf("%s: listening to %s — %d%% of the way to counting.", service, title, s.percent())
 	case phaseCounted:
 		return fmt.Sprintf("%s: counted %s. %d counted since you started tracking.", service, title, s.Counted)
 	case phaseSkipped:
 		return fmt.Sprintf("%s: %s %s.", service, title, skipReason(s.Reason, service))
 	}
-	return fmt.Sprintf("%s: checking %s%s...", service, title, paused)
+	return fmt.Sprintf("%s: checking %s...", service, title)
 }
 
 func trackerCall(client *http.Client, endpoint string, payload map[string]any) (trackerResponse, error) {

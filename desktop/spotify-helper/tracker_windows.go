@@ -207,25 +207,29 @@ Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTask=([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation` + "`" + `1' })[0]
 function Await($op,$type) {
  $t=$asTask.MakeGenericMethod($type).Invoke($null,@($op))
- [void]$t.Wait(8000)
+ [void]$t.Wait(1500)
  if (-not $t.IsCompleted) { throw 'timeout' }
  $t.Result
 }
 $M=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]
 $P=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties,Windows.Media.Control,ContentType=WindowsRuntime]
-$mgr=Await ($M::RequestAsync()) $M
 $owner=` + strconv.Itoa(os.Getpid()) + `
 while ($true) {
  if (-not (Get-Process -Id $owner -ErrorAction SilentlyContinue)) { exit 0 }
  $rows=@()
- foreach ($s in $mgr.GetSessions()) {
+ try {
+  $mgr=Await ($M::RequestAsync()) $M
+  foreach ($s in $mgr.GetSessions()) {
+   $app=[string]$s.SourceAppUserModelId
+   if ($app -notmatch '(?i)spotify|tidal|wimpmusic|applemusic|apple music' -or $app -match '(?i)chrome|msedge|firefox|brave|opera|vivaldi') { continue }
   try {
    $p=Await ($s.TryGetMediaPropertiesAsync()) $P
    $i=$s.GetPlaybackInfo()
    $t=$s.GetTimelineProperties()
    $rows+=@{app=[string]$s.SourceAppUserModelId;title=[string]$p.Title;artist=[string]$p.Artist;status=[int]$i.PlaybackStatus;position=[double]$t.Position.TotalMilliseconds;duration=[double]($t.EndTime-$t.StartTime).TotalMilliseconds}
   } catch {}
- }
+  }
+ } catch {}
  $json=ConvertTo-Json -Compress -Depth 4 -InputObject @{sessions=@($rows)}
  [Console]::Out.WriteLine([regex]::Replace($json,'[^\x20-\x7e]',{param($m) '\u{0:x4}' -f [int][char]$m.Value}))
  Start-Sleep -Seconds 2

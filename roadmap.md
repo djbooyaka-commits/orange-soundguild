@@ -91,3 +91,6 @@
 - [x] Spotify Helper 1.4.0: Stream tracker tab for the Spotify, Tidal and Apple Music desktop apps (room playlist picked per app, Spotify follows the running rotator), Helper key on the room page; Go race tests, site rule tests, reader script syntax check and Windows packaging passed.
 - [ ] Spotify Helper 1.4.0 Windows check: owner must publish, update the Helper and play room songs in each desktop app; reading Windows media sessions, the three apps' names and real points could not be exercised in the sandbox.
 - [ ] Helper rotator: retry a failed playlist switch and keep Windows awake while rotating; per-playlist timers (asked 21 Dec, not started).
+
+- [x] Spotify Helper 1.4.1: fresh bounded desktop media readings, curator warnings confined to Curator queue, Stream tracker opens first; 32 Helper tests and Windows compilation passed, matching executable/manifest packaged.
+- [ ] Spotify Helper 1.4.1 real Windows check: owner must play consecutive songs on the regular member account; Windows media sessions cannot run in this sandbox.

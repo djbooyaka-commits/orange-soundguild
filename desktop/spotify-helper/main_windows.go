@@ -15,6 +15,7 @@ import (
 
 type App struct {
 	window                                               *walk.MainWindow
+	tabs                                                 *walk.TabWidget
 	key                                                  *walk.LineEdit
 	list                                                 *walk.ListBox
 	tracks                                               *walk.TextEdit
@@ -26,7 +27,7 @@ type App struct {
 	confirmationText                                     *walk.Label
 	confirmationYes, confirmationNo                      *walk.PushButton
 	pending                                              pasteConfirmation
-	status                                               *walk.Label
+	status, queueStatus                                  *walk.Label
 	loadButton, addButton, manualButton                  *walk.PushButton
 	data                                                 []Playlist
 	busy                                                 bool
@@ -74,13 +75,13 @@ func (a *App) load() {
 		return
 	}
 	a.setBusy(true)
-	a.status.SetText("Loading your curator queue...")
+	a.queueStatus.SetText("Loading your curator queue...")
 	go func() {
 		r, err := desktopAPI(key, "queue", nil)
 		a.window.Synchronize(func() {
 			defer a.setBusy(false)
 			if err != nil {
-				a.status.SetText(err.Error())
+				a.queueStatus.SetText(err.Error())
 				return
 			}
 			a.data = r.Playlists
@@ -97,7 +98,7 @@ func (a *App) load() {
 				a.list.SetCurrentIndex(0)
 				a.showTracks()
 			}
-			a.status.SetText(fmt.Sprintf("%d track(s) waiting to be added.", total))
+			a.queueStatus.SetText(fmt.Sprintf("%d track(s) waiting to be added.", total))
 		})
 	}()
 }
@@ -257,10 +258,10 @@ func main() {
 		AssignTo: &a.window, Title: "OSG Spotify Helper " + strings.TrimSpace(embeddedVersion), MinSize: Size{Width: 700, Height: 700}, Size: Size{Width: 800, Height: 780}, Layout: VBox{},
 		Children: []Widget{
 			Composite{Layout: HBox{}, Children: []Widget{
-				Label{Text: "Desktop key:"}, LineEdit{AssignTo: &a.key, PasswordMode: true},
+				Label{Text: "OSG key:"}, LineEdit{AssignTo: &a.key, PasswordMode: true},
 				PushButton{AssignTo: &a.loadButton, Text: "Load queue", OnClicked: a.load},
 			}},
-			TabWidget{Pages: []TabPage{
+			TabWidget{AssignTo: &a.tabs, Pages: []TabPage{
 				{Title: "Curator queue", Layout: VBox{}, Children: []Widget{
 					ListBox{AssignTo: &a.list, MinSize: Size{Height: 120}, OnCurrentIndexChanged: a.showTracks},
 					TextEdit{AssignTo: &a.tracks, ReadOnly: true, VScroll: true},
@@ -269,6 +270,7 @@ func main() {
 					LineEdit{AssignTo: &a.holdingPlaylist},
 					PushButton{AssignTo: &a.holdingButton, Text: "Paste selected queue to holding playlist", OnClicked: a.addHoldingQueue},
 					Label{Text: "After pasting, answer Yes to remove the tracks from your list, or No to keep them."},
+					Label{AssignTo: &a.queueStatus, Text: "Curators: copy your desktop key from orangesoundguild.com/curator to load your queue.", MinSize: Size{Height: 46}},
 				}},
 				a.rotationTab(),
 				a.trackerTab(),
@@ -285,13 +287,14 @@ func main() {
 					PushButton{AssignTo: &a.confirmationNo, Text: "No — keep waiting", OnClicked: func() { a.confirmPaste(false) }},
 				}},
 			}},
-			Label{AssignTo: &a.status, Text: "Copy your desktop key from orangesoundguild.com/curator to load your queue.", MinSize: Size{Height: 46}},
+			Label{AssignTo: &a.status, Text: "Listeners: copy your Helper key from the room page, paste it above, then click Start tracking.", MinSize: Size{Height: 46}},
 		},
 	}).Create()
 	if err != nil {
 		walk.MsgBox(nil, "OSG Spotify Helper", err.Error(), walk.MsgBoxIconError)
 		return
 	}
+	_ = a.tabs.SetCurrentIndex(2)
 	if path, err := settingsPath(); err == nil {
 		s := loadSettings(path)
 		a.holdingPlaylist.SetText(s.HoldingPlaylist)
