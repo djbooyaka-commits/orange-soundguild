@@ -53,6 +53,8 @@ type Settings struct {
 	RotationRuntime  bool   `json:"rotation_runtime,omitempty"`
 	RotationExcluded string `json:"rotation_excluded,omitempty"`
 	RotationShuffle  bool   `json:"rotation_shuffle,omitempty"`
+	RotationMode     int    `json:"rotation_mode,omitempty"`
+	RotationTarget   int    `json:"rotation_target,omitempty"`
 	// Room playlist picked per desktop player for the stream tracker (service IDs, not secret).
 	TrackerSpotify string `json:"tracker_spotify,omitempty"`
 	TrackerTidal   string `json:"tracker_tidal,omitempty"`
@@ -75,6 +77,12 @@ func loadSettings(path string) Settings {
 	}
 	if playlistPattern.FindStringSubmatch(strings.TrimSpace(s.HoldingPlaylist)) == nil {
 		s.HoldingPlaylist = ""
+	}
+	if s.RotationMode < rotationModeTime || s.RotationMode > rotationModeZero {
+		s.RotationMode = rotationModeTime
+	}
+	if s.RotationTarget < 0 || s.RotationTarget > 100000 {
+		s.RotationTarget = 0
 	}
 	return s
 }

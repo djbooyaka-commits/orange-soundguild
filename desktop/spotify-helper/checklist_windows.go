@@ -38,7 +38,7 @@ func (a *App) enableRotationChecklist(enabled bool) {
 
 func (a *App) saveRotationPreferences() {
 	// Widget creation can fire CheckedChanged before the other controls exist.
-	if a.rotationStatus == nil || a.rotationText == nil || a.rotationMinutes == nil {
+	if a.rotationStatus == nil || a.rotationText == nil || a.rotationMinutes == nil || a.rotationTarget == nil {
 		return
 	}
 	path, err := settingsPath()
@@ -47,6 +47,8 @@ func (a *App) saveRotationPreferences() {
 		s.RotationText = a.rotationText.Text()
 		s.RotationMinutes = int(a.rotationMinutes.Value())
 		s.RotationShuffle = a.rotationShuffle.Checked()
+		s.RotationMode = a.rotationModeIndex()
+		s.RotationTarget = int(a.rotationTarget.Value())
 		if a.rotationChecklist != nil {
 			a.rotationExcluded = excludedRotationIDs(a.rotationChecklist.rows)
 		}

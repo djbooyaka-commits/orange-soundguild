@@ -46,6 +46,11 @@ type App struct {
 	rotationStatus                                       *walk.Label
 	rotationCancel                                       context.CancelFunc
 	rotationGeneration                                   int
+	rotationMode                                         *walk.ComboBox
+	rotationTarget                                       *walk.NumberEdit
+	rotationModeHelp                                     *walk.Label
+	rotationPointsBusy                                   bool
+	rotationPointsGeneration                             int
 	trackerCombos                                        [3]*walk.ComboBox
 	trackerStatus                                        [3]*walk.Label
 	trackerChoices                                       [3][]trackerPlaylist
@@ -305,6 +310,9 @@ func main() {
 		a.rotationMinutes.SetValue(rotationMinutesValue(s.RotationMinutes))
 		a.rotationExcluded = s.RotationExcluded
 		a.rotationShuffle.SetChecked(s.RotationShuffle)
+		a.rotationMode.SetCurrentIndex(s.RotationMode)
+		a.rotationTarget.SetValue(rotationTargetValue(s.RotationTarget))
+		a.rotationModeChanged()
 		if strings.TrimSpace(s.RotationText) != "" {
 			a.refreshRotationChecklist()
 		}

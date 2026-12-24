@@ -24,3 +24,5 @@
 - Tracker listening time is real elapsed time between readings, capped per gap and restarted when the ticket arrives; tracking starts OFF on every launch and the key is never saved.
 
 - Run the media reader in MTA mode with distinct case-insensitive PowerShell names for WinRT types and song properties; surface bounded read failures instead of treating them as paused playback.
+
+- Points rotation reads each room playlist's OSG points balance from the same tracker endpoint the Stream tracker uses and moves to the next playlist at a target the member sets, or plays only playlists at 0 pts and moves on as soon as one earns a point; a playlist OSG cannot report a balance for is refused instead of played blind, and points mode carries no timer because the balance alone decides the switch.

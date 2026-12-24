@@ -140,3 +140,100 @@ func TestPlaylistNameFromEmbed(t *testing.T) {
 		}
 	}
 }
+
+func TestRotationPointsTargetMovesOnAtTheBalance(t *testing.T) {
+	if rotationTargetReached(rotationModeTime, 50, 999) {
+		t.Fatal("time mode must not switch on points")
+	}
+	if rotationTargetReached(rotationModePoints, 50, 49) || !rotationTargetReached(rotationModePoints, 50, 50) {
+		t.Fatal("points mode must move on exactly at the target")
+	}
+	if rotationTargetReached(rotationModeZero, 50, 0) || !rotationTargetReached(rotationModeZero, 50, 1) {
+		t.Fatal("0-pt mode must move on as soon as a playlist earns a point")
+	}
+}
+
+func TestRotationPointsModesSkipPlaylistsAlreadyEarned(t *testing.T) {
+	items := []RotationPlaylist{{Name: "A", ID: "a"}, {Name: "B", ID: "b"}, {Name: "C", ID: "c"}}
+	points := map[string]int{"a": 50, "b": 0, "c": 12}
+	if got := rotationEligible(items, rotationModePoints, 50, points); len(got) != 2 || got[0].ID != "b" || got[1].ID != "c" {
+		t.Fatalf("points mode kept a playlist already at the target: %+v", got)
+	}
+	if got := rotationEligible(items, rotationModeZero, 0, points); len(got) != 1 || got[0].ID != "b" {
+		t.Fatalf("0-pt mode must play only playlists with no points: %+v", got)
+	}
+	if got := rotationEligible(items, rotationModeTime, 50, points); len(got) != 3 {
+		t.Fatal("time mode plays every selected playlist")
+	}
+	if got := rotationUnknownPlaylists(items, points); len(got) != 0 {
+		t.Fatalf("known playlists reported unknown: %v", got)
+	}
+	if got := rotationUnknownPlaylists([]RotationPlaylist{{Name: "Missing", ID: "z"}}, points); len(got) != 1 || got[0] != "Missing" {
+		t.Fatalf("a playlist without a balance must be reported: %v", got)
+	}
+}
+
+func TestRotationAdvanceStopsWhenEveryPlaylistIsDone(t *testing.T) {
+	items := []RotationPlaylist{{Name: "A", ID: "a"}, {Name: "B", ID: "b"}}
+	r := rotationState{On: true, Items: items, Mode: rotationModePoints, Target: 50, Points: map[string]int{"a": 50, "b": 0}}
+	if !r.targetReached() {
+		t.Fatal("the playlist at its target must be reported")
+	}
+	if !r.advance() || r.Index != 1 {
+		t.Fatalf("must move to the playlist still below the target: index %d", r.Index)
+	}
+	if r.targetReached() {
+		t.Fatal("the next playlist is below the target")
+	}
+	r.Points["b"] = 50
+	if !r.targetReached() || r.advance() {
+		t.Fatal("rotation must stop once every playlist reaches the target")
+	}
+}
+
+func TestRotationPointsModeHasNoTimer(t *testing.T) {
+	items := []RotationPlaylist{{Name: "A", ID: "a"}}
+	r := rotationState{On: true, Items: items, Mode: rotationModeZero, Points: map[string]int{"a": 0}, Interval: time.Hour}
+	r.started(time.Unix(0, 0))
+	if !r.Deadline.IsZero() || r.due(time.Unix(0, 0).Add(10*time.Hour)) {
+		t.Fatal("points mode must not switch on a timer")
+	}
+	if !r.pointsMode() {
+		t.Fatal("0-pt mode is a points mode")
+	}
+	timer := rotationState{On: true, Items: items, Interval: time.Hour}
+	timer.started(time.Unix(0, 0))
+	if timer.pointsMode() || timer.Deadline.IsZero() {
+		t.Fatal("time mode keeps its timer")
+	}
+}
+
+func TestRotationTargetValueFallsBack(t *testing.T) {
+	for _, points := range []int{0, -1, 100001, 2147483647} {
+		if got := rotationTargetValue(points); got != 50.0 {
+			t.Fatalf("invalid saved target %d produced %v, want 50", points, got)
+		}
+	}
+	for _, points := range []int{1, 50, 100000} {
+		if got := rotationTargetValue(points); got != float64(points) {
+			t.Fatalf("valid saved target %d produced %v", points, got)
+		}
+	}
+}
+
+func TestRotationSettingsPreserveModeAndTarget(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	s := Settings{HoldingPlaylist: "spotify:playlist:1234567890123456789012", RotationText: "Jam | spotify:playlist:1234567890123456789012", RotationMinutes: 180, RotationMode: rotationModeZero, RotationTarget: 150}
+	if err := saveSettings(path, s); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadSettings(path); got != s {
+		t.Fatalf("settings lost: %+v", got)
+	}
+	if err := saveSettings(path, Settings{RotationMode: 99, RotationTarget: -5}); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadSettings(path); got.RotationMode != rotationModeTime || got.RotationTarget != 0 {
+		t.Fatalf("invalid saved mode/target not reset: %+v", got)
+	}
+}

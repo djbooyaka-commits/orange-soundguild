@@ -54,6 +54,75 @@ func selectAllRotation(rows []rotationChoice, selected bool) {
 	}
 }
 
+// Rotation modes: a fixed timer, a points target per playlist, or playing only the
+// playlists that still have no points.
+const (
+	rotationModeTime = iota
+	rotationModePoints
+	rotationModeZero
+)
+
+var rotationModeNames = []string{"Time", "Points", "Only playlists with 0 points"}
+
+// Walk number properties require float64, and saved values must fit the control range.
+func rotationTargetValue(points int) float64 {
+	if points < 1 || points > 100000 {
+		return 50.0
+	}
+	return float64(points)
+}
+
+// A playlist moves on once its own points balance reaches the target; a 0-pt playlist
+// moves on as soon as it earns anything.
+func rotationTargetReached(mode, target, points int) bool {
+	switch mode {
+	case rotationModeZero:
+		return points > 0
+	case rotationModePoints:
+		return points >= target
+	}
+	return false
+}
+
+// Selected playlists OSG cannot report a points balance for.
+func rotationUnknownPlaylists(items []RotationPlaylist, points map[string]int) []string {
+	var out []string
+	for i, p := range items {
+		if _, ok := points[p.ID]; !ok {
+			out = append(out, rotationPlaylistLabel(p, i))
+		}
+	}
+	return out
+}
+
+// The playlists still worth playing: none that already reached its target.
+func rotationEligible(items []RotationPlaylist, mode, target int, points map[string]int) []RotationPlaylist {
+	if mode == rotationModeTime {
+		return items
+	}
+	var out []RotationPlaylist
+	for _, p := range items {
+		if !rotationTargetReached(mode, target, points[p.ID]) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// The next playlist still worth playing after from, or -1 when every one is done.
+func rotationNextIndex(items []RotationPlaylist, mode, target int, points map[string]int, from int) int {
+	if len(items) == 0 {
+		return -1
+	}
+	for i := 1; i <= len(items); i++ {
+		at := (from + i) % len(items)
+		if !rotationTargetReached(mode, target, points[items[at].ID]) {
+			return at
+		}
+	}
+	return -1
+}
+
 // Shuffle only the selected playback snapshot, never the checklist or submission queue.
 func selectedRotation(rows []rotationChoice, shuffle bool, rng *rand.Rand) ([]RotationPlaylist, error) {
 	var items []RotationPlaylist
@@ -139,6 +208,9 @@ type rotationState struct {
 	RuntimeMode bool
 	RetryAt     time.Time
 	Attempts    int
+	Mode        int
+	Target      int
+	Points      map[string]int
 }
 
 func (r *rotationState) stop() {
@@ -150,6 +222,11 @@ func (r *rotationState) stop() {
 func (r *rotationState) started(now time.Time) {
 	r.RetryAt = time.Time{}
 	r.Attempts = 0
+	if r.pointsMode() {
+		// Points mode has no timer: OSG's own balance decides when to move on.
+		r.Deadline = time.Time{}
+		return
+	}
 	d := r.Interval
 	if r.RuntimeMode {
 		d = r.Items[r.Index].Duration
@@ -164,6 +241,30 @@ func (r *rotationState) next() {
 	r.Deadline = time.Time{}
 	r.RetryAt = time.Time{}
 	r.Attempts = 0
+}
+
+func (r *rotationState) pointsMode() bool { return r.Mode != rotationModeTime }
+
+// The playlist now playing has earned enough to move on.
+func (r *rotationState) targetReached() bool {
+	if !r.pointsMode() || r.Index >= len(r.Items) {
+		return false
+	}
+	points, ok := r.Points[r.Items[r.Index].ID]
+	return ok && rotationTargetReached(r.Mode, r.Target, points)
+}
+
+// Move to the next playlist still worth playing; false when every one has reached its target.
+func (r *rotationState) advance() bool {
+	at := rotationNextIndex(r.Items, r.Mode, r.Target, r.Points, r.Index)
+	if at < 0 {
+		return false
+	}
+	r.Index = at
+	r.Deadline = time.Time{}
+	r.RetryAt = time.Time{}
+	r.Attempts = 0
+	return true
 }
 
 // Unattended switching: a failed automatic Play is tried again without a click,

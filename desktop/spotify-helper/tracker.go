@@ -88,6 +88,17 @@ func playlistsFor(all []trackerPlaylist, platform string) []trackerPlaylist {
 	return out
 }
 
+// Points per Spotify room playlist; the rotator only ever plays Spotify playlists.
+func spotifyPoints(all []trackerPlaylist) map[string]int {
+	out := map[string]int{}
+	for _, p := range all {
+		if p.Platform == "spotify" {
+			out[p.ID] += p.Points
+		}
+	}
+	return out
+}
+
 func trackerPlaylistLabel(p trackerPlaylist) string {
 	if p.Room == "" {
 		return fmt.Sprintf("%s (%d pts)", p.Name, p.Points)

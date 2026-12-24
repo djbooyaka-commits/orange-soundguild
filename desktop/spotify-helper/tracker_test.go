@@ -203,3 +203,18 @@ func TestConsecutiveSongsCountForEveryDesktopPlatform(t *testing.T) {
 		})
 	}
 }
+
+func TestSpotifyPointsComeFromRoomPlaylists(t *testing.T) {
+	all := []trackerPlaylist{
+		{ID: "a", Platform: "spotify", Points: 50},
+		{ID: "b", Platform: "spotify", Points: 0},
+		{ID: "c", Platform: "tidal", Points: 12},
+	}
+	got := spotifyPoints(all)
+	if len(got) != 2 || got["a"] != 50 || got["b"] != 0 {
+		t.Fatalf("spotify balances wrong: %+v", got)
+	}
+	if _, ok := got["c"]; ok {
+		t.Fatal("other services must not enter the Spotify rotator")
+	}
+}

@@ -31,8 +31,15 @@ func (a *App) rotationTab() TabPage {
 			{Title: "Playlist", Width: 220}, {Title: "Spotify link", Width: 390},
 		}},
 		CheckBox{AssignTo: &a.rotationShuffle, Text: "Shuffle playlist play order", OnCheckedChanged: func() { a.saveRotationPreferences() }},
-		Composite{Layout: HBox{}, Children: []Widget{Label{Text: "Switch every (minutes):"}, NumberEdit{AssignTo: &a.rotationMinutes, Value: rotationMinutesValue(180), MinValue: 1, MaxValue: 10080, Decimals: 0}}},
-		Label{Text: "Timer mode does not detect playlist completion. Keep Spotify repeat and autoplay off. Pauses do not pause this timer."},
+		Composite{Layout: HBox{}, Children: []Widget{
+			Label{Text: "Switch playlist by:"},
+			ComboBox{AssignTo: &a.rotationMode, Model: rotationModeNames, CurrentIndex: 0, OnCurrentIndexChanged: a.rotationModeChanged},
+			Label{Text: "Every (minutes):"},
+			NumberEdit{AssignTo: &a.rotationMinutes, Value: rotationMinutesValue(180), MinValue: 1, MaxValue: 10080, Decimals: 0},
+			Label{Text: "Target points:"},
+			NumberEdit{AssignTo: &a.rotationTarget, Value: rotationTargetValue(50), MinValue: 1, MaxValue: 100000, Decimals: 0, Enabled: false, OnValueChanged: func() { a.saveRotationPreferences() }},
+		}},
+		Label{AssignTo: &a.rotationModeHelp, Text: "Timer mode does not detect playlist completion. Keep Spotify repeat and autoplay off. Pauses do not pause this timer."},
 		Composite{Layout: HBox{}, Children: []Widget{
 			PushButton{AssignTo: &a.rotationToggle, Text: "Start rotation", OnClicked: a.startRotation},
 			PushButton{AssignTo: &a.rotationStop, Text: "Stop rotation", Enabled: false, OnClicked: func() {
@@ -46,6 +53,7 @@ func (a *App) rotationTab() TabPage {
 }
 func (a *App) stopRotation() {
 	a.rotationGeneration++
+	a.rotationPointsGeneration++
 	if a.rotationCancel != nil {
 		a.rotationCancel()
 		a.rotationCancel = nil
@@ -58,6 +66,8 @@ func (a *App) stopRotation() {
 		a.rotationConfirm.SetVisible(false)
 		a.rotationText.SetEnabled(true)
 		a.rotationMinutes.SetEnabled(true)
+		a.rotationMode.SetEnabled(true)
+		a.rotationTarget.SetEnabled(a.rotationModeIndex() == rotationModePoints)
 		a.enableRotationChecklist(true)
 	}
 }
@@ -80,17 +90,11 @@ func (a *App) startRotation() {
 		a.rotationStatus.SetText(err.Error())
 		return
 	}
-	path, err := settingsPath()
-	if err == nil {
-		s := loadSettings(path)
-		s.HoldingPlaylist = a.holdingPlaylist.Text()
-		s.RotationText = a.rotationText.Text()
-		s.RotationMinutes = int(a.rotationMinutes.Value())
-		s.RotationExcluded = excludedRotationIDs(a.rotationChecklist.rows)
-		s.RotationShuffle = a.rotationShuffle.Checked()
-		err = saveSettings(path, s)
+	if mode := a.rotationModeIndex(); mode != rotationModeTime {
+		a.startPointsRotation(items, mode, int(a.rotationTarget.Value()))
+		return
 	}
-	if err != nil {
+	if err := a.saveRotationSettings(); err != nil {
 		a.rotationStatus.SetText("Could not save rotator settings: " + err.Error())
 		return
 	}
@@ -99,6 +103,108 @@ func (a *App) startRotation() {
 	a.rotationStop.SetEnabled(true)
 	a.rotationText.SetEnabled(false)
 	a.rotationMinutes.SetEnabled(false)
+	a.enableRotationChecklist(false)
+	a.openRotationPlaylist()
+}
+
+// The rotator's own preferences, written the same way from every start path.
+func (a *App) saveRotationSettings() error {
+	path, err := settingsPath()
+	if err != nil {
+		return err
+	}
+	s := loadSettings(path)
+	s.HoldingPlaylist = a.holdingPlaylist.Text()
+	s.RotationText = a.rotationText.Text()
+	s.RotationMinutes = int(a.rotationMinutes.Value())
+	s.RotationExcluded = excludedRotationIDs(a.rotationChecklist.rows)
+	s.RotationShuffle = a.rotationShuffle.Checked()
+	s.RotationMode = a.rotationModeIndex()
+	s.RotationTarget = int(a.rotationTarget.Value())
+	return saveSettings(path, s)
+}
+
+func (a *App) rotationModeIndex() int {
+	if a.rotationMode == nil {
+		return rotationModeTime
+	}
+	at := a.rotationMode.CurrentIndex()
+	if at < 0 || at >= len(rotationModeNames) {
+		return rotationModeTime
+	}
+	return at
+}
+
+// Points modes read OSG's own balance, so the target box only matters in Points mode.
+func (a *App) rotationModeChanged() {
+	if a.rotationTarget == nil || a.rotationModeHelp == nil {
+		return
+	}
+	mode := a.rotationModeIndex()
+	a.rotationTarget.SetEnabled(mode == rotationModePoints)
+	switch mode {
+	case rotationModePoints:
+		a.rotationModeHelp.SetText("Points mode: OSG reads each playlist's points balance and moves to the next one when it reaches your target. Playlists already at or above the target are skipped.")
+	case rotationModeZero:
+		a.rotationModeHelp.SetText("0-pt mode: only playlists with no points are played, and the rotator moves on as soon as the current one earns a point. It stops when every playlist has points.")
+	default:
+		a.rotationModeHelp.SetText("Timer mode does not detect playlist completion. Keep Spotify repeat and autoplay off. Pauses do not pause this timer.")
+	}
+	a.saveRotationPreferences()
+}
+
+// Points rotation starts only after OSG confirms it can report every playlist's balance.
+func (a *App) startPointsRotation(items []RotationPlaylist, mode, target int) {
+	key := strings.TrimSpace(a.key.Text())
+	if key == "" {
+		a.rotationStatus.SetText("Paste your OSG key above first - points rotation reads your playlist points from OSG.")
+		return
+	}
+	a.rotationStatus.SetText("Checking your playlist points on OSG...")
+	a.rotationToggle.SetEnabled(false)
+	generation := a.rotationGeneration
+	go func() {
+		r, err := trackerAPI(map[string]any{"action": "playlists", "key": key})
+		a.window.Synchronize(func() {
+			if generation != a.rotationGeneration {
+				return
+			}
+			a.rotationToggle.SetEnabled(true)
+			if err != nil {
+				a.rotationStatus.SetText("Could not check playlist points: " + err.Error())
+				return
+			}
+			a.beginPointsRotation(items, mode, target, spotifyPoints(r.Playlists))
+		})
+	}()
+}
+
+func (a *App) beginPointsRotation(items []RotationPlaylist, mode, target int, points map[string]int) {
+	if unknown := rotationUnknownPlaylists(items, points); len(unknown) > 0 {
+		a.rotationStatus.SetText("OSG cannot count points for: " + strings.Join(unknown, ", ") + ". Pick playlists that are in your rooms, or use Time mode.")
+		return
+	}
+	eligible := rotationEligible(items, mode, target, points)
+	if len(eligible) == 0 {
+		if mode == rotationModeZero {
+			a.rotationStatus.SetText("Every selected playlist already has points. Pick playlists at 0 pts, or switch to Points mode.")
+		} else {
+			a.rotationStatus.SetText(fmt.Sprintf("Every selected playlist already has %d or more points.", target))
+		}
+		return
+	}
+	if err := a.saveRotationSettings(); err != nil {
+		a.rotationStatus.SetText("Could not save rotator settings: " + err.Error())
+		return
+	}
+	a.rotation = rotationState{On: true, Items: eligible, Mode: mode, Target: target, Points: points}
+	a.rotationPointsGeneration++
+	a.rotationToggle.SetEnabled(false)
+	a.rotationStop.SetEnabled(true)
+	a.rotationText.SetEnabled(false)
+	a.rotationMinutes.SetEnabled(false)
+	a.rotationMode.SetEnabled(false)
+	a.rotationTarget.SetEnabled(false)
 	a.enableRotationChecklist(false)
 	a.openRotationPlaylist()
 }
@@ -117,7 +223,14 @@ func (a *App) confirmRotation() {
 	a.showRotationCountdown()
 }
 func (a *App) showRotationCountdown() {
-	if !a.rotation.On || a.rotation.Deadline.IsZero() {
+	if !a.rotation.On {
+		return
+	}
+	if a.rotation.pointsMode() {
+		a.showRotationPoints()
+		return
+	}
+	if a.rotation.Deadline.IsZero() {
 		return
 	}
 	left := time.Until(a.rotation.Deadline).Round(time.Second)
@@ -188,6 +301,8 @@ func (a *App) runRotationTicker() {
 	go func() {
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
+		points := time.NewTicker(30 * time.Second)
+		defer points.Stop()
 		for {
 			select {
 			case <-ctx.Done():
@@ -204,6 +319,8 @@ func (a *App) runRotationTicker() {
 						a.showRotationCountdown()
 					}
 				})
+			case <-points.C:
+				a.refreshRotationPoints()
 			}
 		}
 	}()
@@ -281,4 +398,60 @@ exit 3
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(raw))
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	return cmd.Run()
+}
+
+// Points rotation reports OSG's balance for the playlist now playing.
+func (a *App) showRotationPoints() {
+	if !a.rotation.On || !a.rotation.pointsMode() || a.rotation.Index >= len(a.rotation.Items) {
+		return
+	}
+	p := a.rotation.Items[a.rotation.Index]
+	points := a.rotation.Points[p.ID]
+	left := len(rotationEligible(a.rotation.Items, a.rotation.Mode, a.rotation.Target, a.rotation.Points))
+	if a.rotation.Mode == rotationModeZero {
+		a.rotationStatus.SetText(fmt.Sprintf("Running - %s (%d pts). Moves on as soon as it earns a point. %d of %d playlists still at 0 pts.", rotationPlaylistLabel(p, a.rotation.Index), points, left, len(a.rotation.Items)))
+		return
+	}
+	a.rotationStatus.SetText(fmt.Sprintf("Running - %s (%d of %d pts). Next playlist at %d pts. %d of %d playlists still to go.", rotationPlaylistLabel(p, a.rotation.Index), points, a.rotation.Target, a.rotation.Target, left, len(a.rotation.Items)))
+}
+
+// OSG's own balance decides when the rotator moves on; a failed read never stops playback.
+func (a *App) refreshRotationPoints() {
+	if !a.rotation.On || !a.rotation.pointsMode() || a.rotationPointsBusy {
+		return
+	}
+	key := strings.TrimSpace(a.key.Text())
+	if key == "" {
+		return
+	}
+	generation := a.rotationPointsGeneration
+	a.rotationPointsBusy = true
+	go func() {
+		r, err := trackerAPI(map[string]any{"action": "playlists", "key": key})
+		a.window.Synchronize(func() {
+			a.rotationPointsBusy = false
+			if generation != a.rotationPointsGeneration || !a.rotation.On {
+				return
+			}
+			if err != nil {
+				a.rotationStatus.SetText("Rotation continues, but OSG could not check points just now: " + err.Error())
+				return
+			}
+			a.rotation.Points = spotifyPoints(r.Playlists)
+			if !a.rotation.targetReached() {
+				a.showRotationPoints()
+				return
+			}
+			if !a.rotation.advance() {
+				a.stopRotation()
+				if a.rotation.Mode == rotationModeZero {
+					a.rotationStatus.SetText("Done - every selected playlist has points now. Rotation stopped.")
+				} else {
+					a.rotationStatus.SetText("Done - every selected playlist reached its points target. Rotation stopped.")
+				}
+				return
+			}
+			a.openRotationPlaylist()
+		})
+	}()
 }
