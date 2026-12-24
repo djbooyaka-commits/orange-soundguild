@@ -96,3 +96,6 @@
 - [ ] Spotify Helper 1.4.1 real Windows check: owner must play consecutive songs on the regular member account; Windows media sessions cannot run in this sandbox.
 
 - [x] Web Tracker 1.6.3: service filters, mute warning and packaged download; popup/search/unmute checks and 61 tests passed. Real player mute signals need owner testing.
+
+- [x] Spotify Helper 1.4.2: MTA reader, distinct type/property names, playlist loading before Start and accurate waiting status; regression tests and Windows compilation passed, executable/update manifest packaged.
+- [ ] Spotify Helper 1.4.2 Windows playback check: owner must publish, reopen to update, paste a member key, choose a playlist before Start, and play three consecutive songs; actual Windows media playback cannot be exercised here.

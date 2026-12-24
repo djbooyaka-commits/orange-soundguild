@@ -56,6 +56,9 @@ type App struct {
 	trackerKey                                           string
 	trackerCancel                                        context.CancelFunc
 	trackerGeneration                                    int
+	trackerLoadGeneration                                int
+	trackerLoadedKey                                     string
+	trackerLoadCancel                                    context.CancelFunc
 }
 
 func (a *App) message(text string) { a.window.Synchronize(func() { a.status.SetText(text) }) }
@@ -258,7 +261,7 @@ func main() {
 		AssignTo: &a.window, Title: "OSG Spotify Helper " + strings.TrimSpace(embeddedVersion), MinSize: Size{Width: 700, Height: 700}, Size: Size{Width: 800, Height: 780}, Layout: VBox{},
 		Children: []Widget{
 			Composite{Layout: HBox{}, Children: []Widget{
-				Label{Text: "OSG key:"}, LineEdit{AssignTo: &a.key, PasswordMode: true},
+				Label{Text: "OSG key:"}, LineEdit{AssignTo: &a.key, PasswordMode: true, OnTextChanged: a.trackerKeyChanged},
 				PushButton{AssignTo: &a.loadButton, Text: "Load queue", OnClicked: a.load},
 			}},
 			TabWidget{AssignTo: &a.tabs, Pages: []TabPage{
@@ -287,7 +290,7 @@ func main() {
 					PushButton{AssignTo: &a.confirmationNo, Text: "No — keep waiting", OnClicked: func() { a.confirmPaste(false) }},
 				}},
 			}},
-			Label{AssignTo: &a.status, Text: "Listeners: copy your Helper key from the room page, paste it above, then click Start tracking.", MinSize: Size{Height: 46}},
+			Label{AssignTo: &a.status, Text: "Listeners: copy your Helper key from the room page, paste it above, pick your playlist, then click Start tracking.", MinSize: Size{Height: 46}},
 		},
 	}).Create()
 	if err != nil {
@@ -310,6 +313,10 @@ func main() {
 	go a.window.Synchronize(func() { a.checkForUpdate() })
 	a.runRotationTicker()
 	a.window.Run()
+	if a.trackerLoadCancel != nil {
+		a.trackerLoadCancel()
+	}
+	a.trackerLoadGeneration++
 	a.stopRotation()
 	a.stopTracker()
 }

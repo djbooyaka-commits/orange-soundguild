@@ -22,3 +22,5 @@
 
 - The Stream tracker tab reads Spotify, Tidal and Apple Music desktop playback from Windows media sessions through one hidden, owner-PID-bound PowerShell reader (never from browsers, window text or sent keys) and reports it to the web-tracker endpoint with the pasted key; Windows names no playlist, so the member picks the room playlist per player, the running rotator's current playlist overrides the Spotify pick, and OSG alone decides whether a song is on it and has played long enough.
 - Tracker listening time is real elapsed time between readings, capped per gap and restarted when the ticket arrives; tracking starts OFF on every launch and the key is never saved.
+
+- Run the media reader in MTA mode with distinct case-insensitive PowerShell names for WinRT types and song properties; surface bounded read failures instead of treating them as paused playback.

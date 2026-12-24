@@ -23,6 +23,7 @@ type mediaSession struct {
 }
 type mediaReading struct {
 	Sessions []mediaSession `json:"sessions"`
+	Error    string         `json:"error"`
 }
 
 const mediaPlaying = 4 // Windows playback status "Playing"
@@ -162,6 +163,9 @@ func (s *trackerSlot) observe(now time.Time, m *mediaSession, playlist string) t
 	if playlist == "" {
 		*s = trackerSlot{Platform: s.Platform, Counted: s.Counted, Playing: s.Playing}
 		return actionNone
+	}
+	if s.Playlist != playlist {
+		*s = trackerSlot{Platform: s.Platform, Counted: s.Counted, Playlist: playlist, Playing: s.Playing}
 	}
 	if m == nil {
 		s.last = time.Time{}

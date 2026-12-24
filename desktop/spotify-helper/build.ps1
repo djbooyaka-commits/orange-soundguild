@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 go run github.com/akavel/rsrc@v0.10.2 -manifest app.manifest -arch amd64 -o rsrc_windows_amd64.syso
 if ($LASTEXITCODE -ne 0) { throw "Manifest generation failed" }
-go test -gcflags=all=-l core.go rotation.go update.go tracker.go core_test.go rotation_test.go checklist_test.go update_test.go tracker_test.go
+go test -gcflags=all=-l core.go rotation.go update.go tracker.go tracker_reader.go core_test.go rotation_test.go checklist_test.go update_test.go tracker_test.go tracker_reader_test.go
 if ($LASTEXITCODE -ne 0) { throw "Helper tests failed" }
 $env:GOOS = "windows"
 $env:GOARCH = "amd64"

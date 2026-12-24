@@ -3,17 +3,12 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
-	"unicode/utf16"
 
 	. "github.com/lxn/walk/declarative"
 )
@@ -23,7 +18,7 @@ const notTracking = "(not tracking)"
 func (a *App) trackerTab() TabPage {
 	return TabPage{Title: "Stream tracker", Layout: VBox{}, Children: []Widget{
 		Label{Text: "Counts the songs you play in the Spotify, Tidal and Apple Music desktop apps toward your room playlists."},
-		Label{Text: "Paste your key at the top, click Start tracking, then pick the room playlist you are playing in each app."},
+		Label{Text: "Paste your key at the top, pick your room playlists, then click Start tracking."},
 		Composite{Layout: Grid{Columns: 2}, Children: []Widget{
 			Label{Text: "Spotify playlist:"}, ComboBox{AssignTo: &a.trackerCombos[0], Model: []string{notTracking}, CurrentIndex: 0, Enabled: false, OnCurrentIndexChanged: a.trackerChoiceChanged},
 			Label{Text: "Tidal playlist:"}, ComboBox{AssignTo: &a.trackerCombos[1], Model: []string{notTracking}, CurrentIndex: 0, Enabled: false, OnCurrentIndexChanged: a.trackerChoiceChanged},
@@ -32,7 +27,8 @@ func (a *App) trackerTab() TabPage {
 		Label{Text: "While the playlist rotator is running, Spotify points go to the rotator's current playlist instead of the one picked here."},
 		Label{Text: "A song counts once 100% of it has played, and only if it is on the picked playlist. Web players are not counted here."},
 		Composite{Layout: HBox{}, Children: []Widget{
-			PushButton{AssignTo: &a.trackerStart, Text: "Start tracking", OnClicked: a.startTracker},
+			PushButton{AssignTo: &a.trackerStart, Text: "Start tracking", Enabled: false, OnClicked: a.startTracker},
+			PushButton{Text: "Reload playlists", OnClicked: a.loadTrackerPlaylists},
 			PushButton{AssignTo: &a.trackerStop, Text: "Stop tracking", Enabled: false, OnClicked: func() {
 				a.stopTracker()
 				a.trackerInfo.SetText("Stopped. Songs are not being counted.")
@@ -59,7 +55,7 @@ func (a *App) trackerChoice(i int) string {
 
 func (a *App) trackerChoiceChanged() {
 	// Filling the lists fires this event too; only the member's own pick is saved.
-	if a.trackerFilling || !a.trackerOn {
+	if a.trackerFilling {
 		return
 	}
 	path, err := settingsPath()
@@ -94,46 +90,119 @@ func (a *App) fillTrackerPlaylists(all []trackerPlaylist) {
 	}
 }
 
+// Key changes cancel earlier loads and tracking; a response can never fill another account's lists.
+func (a *App) trackerKeyChanged() {
+	if a.trackerStart == nil {
+		return
+	}
+	if a.trackerLoadCancel != nil {
+		a.trackerLoadCancel()
+	}
+	a.trackerLoadGeneration++
+	a.stopTracker()
+	a.trackerLoadedKey = ""
+	a.fillTrackerPlaylists(nil)
+	for _, combo := range a.trackerCombos {
+		combo.SetEnabled(false)
+	}
+	a.trackerStart.SetEnabled(false)
+	key := strings.TrimSpace(a.key.Text())
+	if key == "" {
+		a.trackerInfo.SetText("Paste your Helper key above to load your room playlists.")
+		return
+	}
+	a.trackerInfo.SetText("Loading your room playlists...")
+	ctx, cancel := context.WithCancel(context.Background())
+	a.trackerLoadCancel = cancel
+	go func() {
+		timer := time.NewTimer(600 * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
+		a.window.Synchronize(func() {
+			if ctx.Err() == nil {
+				a.loadTrackerPlaylists()
+			}
+		})
+	}()
+}
+
+func (a *App) loadTrackerPlaylists() {
+	if a.trackerLoadCancel != nil {
+		a.trackerLoadCancel()
+		a.trackerLoadCancel = nil
+	}
+	a.stopTracker()
+	a.trackerLoadGeneration++
+	generation := a.trackerLoadGeneration
+	key := strings.TrimSpace(a.key.Text())
+	a.trackerLoadedKey = ""
+	a.trackerStart.SetEnabled(false)
+	for _, combo := range a.trackerCombos {
+		combo.SetEnabled(false)
+	}
+	if key == "" {
+		a.trackerInfo.SetText("Paste your Helper key above first.")
+		return
+	}
+	a.trackerInfo.SetText("Loading your room playlists...")
+	go func() {
+		r, err := trackerAPI(map[string]any{"action": "playlists", "key": key})
+		a.window.Synchronize(func() {
+			if generation != a.trackerLoadGeneration || key != strings.TrimSpace(a.key.Text()) {
+				return
+			}
+			if err != nil {
+				a.trackerInfo.SetText("Could not load playlists: " + err.Error() + ". Copy a fresh Helper key or click Reload playlists.")
+				return
+			}
+			a.fillTrackerPlaylists(r.Playlists)
+			a.trackerLoadedKey = key
+			a.trackerStart.SetEnabled(len(r.Playlists) > 0)
+			if len(r.Playlists) == 0 {
+				a.trackerInfo.SetText("No supported room playlists. Join a Spotify, Tidal or Apple Music room on OSG, then click Reload playlists.")
+			} else {
+				a.trackerInfo.SetText("Playlists ready. Pick the playlist you are playing, then click Start tracking.")
+			}
+		})
+	}()
+}
+
 func (a *App) startTracker() {
 	if a.trackerOn {
 		return
 	}
 	key := strings.TrimSpace(a.key.Text())
-	if key == "" {
-		a.trackerInfo.SetText("Paste your key in the box at the top first. Copy it from your room page or Curator page.")
+	if key == "" || key != a.trackerLoadedKey {
+		a.loadTrackerPlaylists()
+		return
+	}
+	selected := false
+	for i := range trackerPlatforms {
+		if a.trackerChoice(i) != "" {
+			selected = true
+		}
+	}
+	if !selected {
+		a.trackerInfo.SetText("Pick at least one room playlist before starting tracking.")
 		return
 	}
 	a.trackerGeneration++
 	generation := a.trackerGeneration
 	a.trackerStart.SetEnabled(false)
-	a.trackerInfo.SetText("Loading your room playlists...")
-	go func() {
-		r, err := trackerAPI(map[string]any{"action": "playlists", "key": key})
-		a.window.Synchronize(func() {
-			if generation != a.trackerGeneration {
-				return
-			}
-			if err != nil {
-				a.trackerStart.SetEnabled(true)
-				if strings.Contains(err.Error(), "not connected") {
-					a.trackerInfo.SetText("That key was not accepted. Copy a new key from your room page or Curator page.")
-				} else {
-					a.trackerInfo.SetText(err.Error())
-				}
-				return
-			}
-			a.fillTrackerPlaylists(r.Playlists)
-			for i, platform := range trackerPlatforms {
-				a.trackerSlots[i] = &trackerSlot{Platform: platform}
-			}
-			a.trackerOn, a.trackerKey = true, key
-			a.trackerStop.SetEnabled(true)
-			a.trackerInfo.SetText("Tracking. Pick the room playlist you are playing in each app. Keep this Helper open.")
-			ctx, cancel := context.WithCancel(context.Background())
-			a.trackerCancel = cancel
-			go a.readMedia(ctx, generation)
-		})
-	}()
+	for i, platform := range trackerPlatforms {
+		a.trackerSlots[i] = &trackerSlot{Platform: platform}
+	}
+	a.trackerOn, a.trackerKey = true, key
+	a.trackerStop.SetEnabled(true)
+	a.trackerInfo.SetText("Tracking. Keep your desktop player and this Helper open.")
+	ctx, cancel := context.WithCancel(context.Background())
+	a.trackerCancel = cancel
+	a.trackerTick(generation, mediaReading{}, time.Now())
+	go a.readMedia(ctx, generation)
 }
 
 func (a *App) stopTracker() {
@@ -144,7 +213,7 @@ func (a *App) stopTracker() {
 	}
 	a.trackerOn = false
 	if a.trackerStart != nil {
-		a.trackerStart.SetEnabled(true)
+		a.trackerStart.SetEnabled(a.trackerLoadedKey != "")
 		a.trackerStop.SetEnabled(false)
 		for i, platform := range trackerPlatforms {
 			a.trackerStatus[i].SetText(trackerPlatformNames[platform] + ": stopped.")
@@ -168,7 +237,11 @@ func (a *App) trackerTick(generation int, r mediaReading, now time.Time) {
 		case actionComplete:
 			a.trackerRequest(generation, slot, map[string]any{"action": "complete", "key": a.trackerKey, "ticket": slot.Ticket}, false)
 		}
-		a.trackerStatus[i].SetText(slot.statusText())
+		if r.Error != "" && playingSession(r.Sessions, platform) == nil && playlist != "" {
+			a.trackerStatus[i].SetText(trackerPlatformNames[platform] + ": playback reading unavailable; retrying automatically.")
+		} else {
+			a.trackerStatus[i].SetText(slot.statusText())
+		}
 	}
 }
 
@@ -200,50 +273,9 @@ func (a *App) trackerRequest(generation int, slot *trackerSlot, payload map[stri
 
 // Windows itself reports what each desktop player shows; nothing is read from the
 // players' windows and no keys are sent. The reader ends when this Helper does.
-func mediaReaderScript() string {
-	return `
-$ErrorActionPreference='Stop'
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$asTask=([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation` + "`" + `1' })[0]
-function Await($op,$type) {
- $t=$asTask.MakeGenericMethod($type).Invoke($null,@($op))
- [void]$t.Wait(1500)
- if (-not $t.IsCompleted) { throw 'timeout' }
- $t.Result
-}
-$M=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]
-$P=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties,Windows.Media.Control,ContentType=WindowsRuntime]
-$owner=` + strconv.Itoa(os.Getpid()) + `
-while ($true) {
- if (-not (Get-Process -Id $owner -ErrorAction SilentlyContinue)) { exit 0 }
- $rows=@()
- try {
-  $mgr=Await ($M::RequestAsync()) $M
-  foreach ($s in $mgr.GetSessions()) {
-   $app=[string]$s.SourceAppUserModelId
-   if ($app -notmatch '(?i)spotify|tidal|wimpmusic|applemusic|apple music' -or $app -match '(?i)chrome|msedge|firefox|brave|opera|vivaldi') { continue }
-  try {
-   $p=Await ($s.TryGetMediaPropertiesAsync()) $P
-   $i=$s.GetPlaybackInfo()
-   $t=$s.GetTimelineProperties()
-   $rows+=@{app=[string]$s.SourceAppUserModelId;title=[string]$p.Title;artist=[string]$p.Artist;status=[int]$i.PlaybackStatus;position=[double]$t.Position.TotalMilliseconds;duration=[double]($t.EndTime-$t.StartTime).TotalMilliseconds}
-  } catch {}
-  }
- } catch {}
- $json=ConvertTo-Json -Compress -Depth 4 -InputObject @{sessions=@($rows)}
- [Console]::Out.WriteLine([regex]::Replace($json,'[^\x20-\x7e]',{param($m) '\u{0:x4}' -f [int][char]$m.Value}))
- Start-Sleep -Seconds 2
-}
-`
-}
 
 func runMediaReader(ctx context.Context, each func(mediaReading)) bool {
-	units := utf16.Encode([]rune(mediaReaderScript()))
-	raw := make([]byte, 2*len(units))
-	for i, u := range units {
-		binary.LittleEndian.PutUint16(raw[2*i:], u)
-	}
-	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(raw))
+	cmd := exec.CommandContext(ctx, "powershell.exe", mediaReaderArguments()...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	out, err := cmd.StdoutPipe()
 	if err != nil || cmd.Start() != nil {

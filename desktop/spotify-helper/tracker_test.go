@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -169,5 +170,36 @@ func TestPausedSessionThenFreshTrackResumes(t *testing.T) {
 	play(t, s, &now, song("Spotify.exe", "Shadow in the Dark", 100000), "PL", 90, 80000)
 	if s.Counted != 1 {
 		t.Fatal("tracking must continue and credit the next song")
+	}
+}
+
+func TestSelectedPlaylistWaitsForPlayback(t *testing.T) {
+	s := &trackerSlot{Platform: "spotify"}
+	s.observe(time.Unix(1000, 0), nil, "PICKED")
+	if s.Playlist != "PICKED" || !strings.Contains(s.statusText(), "waiting for a song") {
+		t.Fatalf("selected playlist must not ask for another selection: %s", s.statusText())
+	}
+	s.observe(time.Unix(1002, 0), nil, "OTHER")
+	if s.Playlist != "OTHER" {
+		t.Fatal("waiting status must follow a new selection")
+	}
+	s.observe(time.Unix(1004, 0), nil, "")
+	if !strings.Contains(s.statusText(), "pick a room playlist") {
+		t.Fatal("empty selection should request a playlist")
+	}
+}
+
+func TestConsecutiveSongsCountForEveryDesktopPlatform(t *testing.T) {
+	for _, platform := range trackerPlatforms {
+		t.Run(platform, func(t *testing.T) {
+			s := &trackerSlot{Platform: platform}
+			now := time.Unix(1000, 0)
+			for _, title := range []string{"First", "Second", "Third"} {
+				play(t, s, &now, song(platform, title, 100000), "PL", 90, 80000)
+			}
+			if s.Counted != 3 {
+				t.Fatalf("three consecutive songs must count, got %d", s.Counted)
+			}
+		})
 	}
 }
