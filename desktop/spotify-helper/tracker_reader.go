@@ -39,6 +39,20 @@ while ($true) {
   } catch { $readerError="Windows could not read desktop playback. Retrying automatically." }
   }
  } catch { $readerError="Windows could not read desktop playback. Retrying automatically." }
+ # Classic iTunes is not in Windows' playback list; read its own interface, only while it is open.
+ try {
+  if (Get-Process -Name iTunes -ErrorAction SilentlyContinue) {
+   $itunes=New-Object -ComObject iTunes.Application
+   try {
+    $song=$itunes.CurrentTrack
+    if ($song -ne $null) {
+     $state=5
+     if ([int]$itunes.PlayerState -eq 1) { $state=4 }
+     $rows+=@{app='iTunes';title=[string]$song.Name;artist=[string]$song.Artist;status=$state;position=[double]$itunes.PlayerPosition*1000;duration=[double]$song.Duration*1000}
+    }
+   } finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($itunes) }
+  }
+ } catch { }
  $json=ConvertTo-Json -Compress -Depth 4 -InputObject @{sessions=@($rows);error=$readerError}
  [Console]::Out.WriteLine([regex]::Replace($json,'[^\x20-\x7e]',{param($m) '\u{0:x4}' -f [int][char]$m.Value}))
  Start-Sleep -Seconds 2

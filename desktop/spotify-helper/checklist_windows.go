@@ -31,6 +31,7 @@ func (m *rotationChecklistModel) SetChecked(row int, checked bool) error {
 func (a *App) enableRotationChecklist(enabled bool) {
 	a.rotationList.SetEnabled(enabled)
 	a.rotationRefresh.SetEnabled(enabled)
+	a.rotationLoad.SetEnabled(enabled)
 	a.rotationSelectAll.SetEnabled(enabled)
 	a.rotationClearAll.SetEnabled(enabled)
 	a.rotationShuffle.SetEnabled(enabled)

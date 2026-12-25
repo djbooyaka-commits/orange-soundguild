@@ -144,9 +144,45 @@ func TestRotatorPlaylistWinsWhileRotating(t *testing.T) {
 	if spotifyTrackerPlaylist(r, "CHOSEN") != "" {
 		t.Fatal("nothing counts until the rotator's playlist is playing")
 	}
-	r.Deadline = time.Now().Add(time.Hour)
-	if spotifyTrackerPlaylist(r, "CHOSEN") != "B" {
-		t.Fatal("the rotator's current playlist must be used")
+	// Points rotation has no timer, yet its playlist must still earn points.
+	r.Mode = rotationModePoints
+	r.started(time.Now())
+	if !r.Deadline.IsZero() || spotifyTrackerPlaylist(r, "CHOSEN") != "B" {
+		t.Fatal("the rotator's current playlist must be used, with or without a timer")
+	}
+	r.Target, r.Points = 50, map[string]int{}
+	if !r.advance() || spotifyTrackerPlaylist(r, "CHOSEN") != "" {
+		t.Fatal("nothing counts while the next playlist is still opening")
+	}
+}
+
+func TestITunesCountsAsAppleMusic(t *testing.T) {
+	if sessionPlatform("iTunes") != "apple_music" {
+		t.Fatal("classic iTunes fills the Apple Music slot")
+	}
+	script := mediaReaderScript()
+	if !strings.Contains(script, "Get-Process -Name iTunes") || !strings.Contains(script, "ReleaseComObject($itunes)") {
+		t.Fatal("iTunes is read only while it is open, and released after every reading")
+	}
+}
+
+func TestOSGPlaylistsFillTheRotator(t *testing.T) {
+	a, b := "AAAAAAAAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBBBBBBBB"
+	all := []trackerPlaylist{
+		{ID: a, Name: "Already here", Platform: "spotify"},
+		{ID: b, Name: "Room | Mix", Platform: "spotify"},
+		{ID: "tidal-1", Name: "Tidal", Platform: "tidal"},
+	}
+	text, added := mergeRotationText("https://open.spotify.com/playlist/"+a+"\n", all)
+	if added != 1 {
+		t.Fatalf("only the missing Spotify playlist is added, got %d", added)
+	}
+	items, err := parseRotation(text, false)
+	if err != nil || len(items) != 2 || items[1].ID != b || items[1].Name != "Room - Mix" {
+		t.Fatalf("merged text must parse into both playlists: %v %v", items, err)
+	}
+	if again, n := mergeRotationText(text, all); n != 0 || again != text {
+		t.Fatal("loading twice must not duplicate playlists")
 	}
 }
 

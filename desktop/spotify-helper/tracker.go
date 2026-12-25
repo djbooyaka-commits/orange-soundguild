@@ -44,7 +44,7 @@ func sessionPlatform(app string) string {
 		return "spotify"
 	case strings.Contains(a, "tidal"), strings.Contains(a, "wimpmusic"):
 		return "tidal"
-	case strings.Contains(a, "applemusic"), strings.Contains(a, "apple music"):
+	case strings.Contains(a, "applemusic"), strings.Contains(a, "apple music"), strings.Contains(a, "itunes"):
 		return "apple_music"
 	}
 	return ""
@@ -112,7 +112,8 @@ func spotifyTrackerPlaylist(rotation rotationState, chosen string) string {
 	if !rotation.On {
 		return chosen
 	}
-	if rotation.Deadline.IsZero() || rotation.Index >= len(rotation.Items) {
+	// Points rotation has no timer, so confirmed playback (not a deadline) decides this.
+	if !rotation.Playing || rotation.Index >= len(rotation.Items) {
 		return ""
 	}
 	return rotation.Items[rotation.Index].ID

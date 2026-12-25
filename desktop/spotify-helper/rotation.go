@@ -211,15 +211,19 @@ type rotationState struct {
 	Mode        int
 	Target      int
 	Points      map[string]int
+	// Playing is true only once Spotify is confirmed playing the current playlist.
+	Playing bool
 }
 
 func (r *rotationState) stop() {
 	r.On = false
+	r.Playing = false
 	r.Deadline = time.Time{}
 	r.RetryAt = time.Time{}
 	r.Attempts = 0
 }
 func (r *rotationState) started(now time.Time) {
+	r.Playing = true
 	r.RetryAt = time.Time{}
 	r.Attempts = 0
 	if r.pointsMode() {
@@ -238,6 +242,7 @@ func (r *rotationState) due(now time.Time) bool {
 }
 func (r *rotationState) next() {
 	r.Index = (r.Index + 1) % len(r.Items)
+	r.Playing = false
 	r.Deadline = time.Time{}
 	r.RetryAt = time.Time{}
 	r.Attempts = 0
@@ -261,6 +266,7 @@ func (r *rotationState) advance() bool {
 		return false
 	}
 	r.Index = at
+	r.Playing = false
 	r.Deadline = time.Time{}
 	r.RetryAt = time.Time{}
 	r.Attempts = 0
@@ -326,4 +332,28 @@ func rotationMinutesValue(minutes int) float64 {
 		return 180.0
 	}
 	return float64(minutes)
+}
+
+// Adds the member's Spotify room playlists from OSG to the pasted links, skipping any
+// already listed, so nobody has to copy names and links from the site by hand.
+func mergeRotationText(text string, all []trackerPlaylist) (string, int) {
+	have := map[string]bool{}
+	for _, m := range playlistPattern.FindAllStringSubmatch(text, -1) {
+		have[m[1]] = true
+	}
+	lines := []string{}
+	if t := strings.TrimSpace(strings.ReplaceAll(text, "\r", "")); t != "" {
+		lines = append(lines, strings.ReplaceAll(t, "\n", "\r\n"))
+	}
+	added := 0
+	for _, p := range all {
+		if p.Platform != "spotify" || have[p.ID] || playlistPattern.FindStringSubmatch("spotify:playlist:"+p.ID) == nil {
+			continue
+		}
+		have[p.ID] = true
+		name := strings.TrimSpace(strings.NewReplacer("|", "-", "\r", " ", "\n", " ", "open.spotify.com/", "", "spotify:playlist:", "").Replace(p.Name))
+		lines = append(lines, strings.TrimSpace(name+" https://open.spotify.com/playlist/"+p.ID))
+		added++
+	}
+	return strings.Join(lines, "\r\n"), added
 }

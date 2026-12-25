@@ -17,14 +17,14 @@ const notTracking = "(not tracking)"
 
 func (a *App) trackerTab() TabPage {
 	return TabPage{Title: "Stream tracker", Layout: VBox{}, Children: []Widget{
-		Label{Text: "Counts the songs you play in the Spotify, Tidal and Apple Music desktop apps toward your room playlists."},
+		Label{Text: "Counts the songs you play in the Spotify, Tidal, Apple Music and iTunes desktop apps toward your room playlists."},
 		Label{Text: "Paste your key at the top, pick your room playlists, then click Start tracking."},
 		Composite{Layout: Grid{Columns: 2}, Children: []Widget{
 			Label{Text: "Spotify playlist:"}, ComboBox{AssignTo: &a.trackerCombos[0], Model: []string{notTracking}, CurrentIndex: 0, Enabled: false, OnCurrentIndexChanged: a.trackerChoiceChanged},
 			Label{Text: "Tidal playlist:"}, ComboBox{AssignTo: &a.trackerCombos[1], Model: []string{notTracking}, CurrentIndex: 0, Enabled: false, OnCurrentIndexChanged: a.trackerChoiceChanged},
-			Label{Text: "Apple Music playlist:"}, ComboBox{AssignTo: &a.trackerCombos[2], Model: []string{notTracking}, CurrentIndex: 0, Enabled: false, OnCurrentIndexChanged: a.trackerChoiceChanged},
+			Label{Text: "Apple Music / iTunes playlist:"}, ComboBox{AssignTo: &a.trackerCombos[2], Model: []string{notTracking}, CurrentIndex: 0, Enabled: false, OnCurrentIndexChanged: a.trackerChoiceChanged},
 		}},
-		Label{Text: "While the playlist rotator is running, Spotify points go to the rotator's current playlist instead of the one picked here."},
+		Label{Text: "While the playlist rotator is running, tracking starts by itself and Spotify points go to the rotator's current playlist."},
 		Label{Text: "A song counts once 100% of it has played, and only if it is on the picked playlist. Web players are not counted here."},
 		Composite{Layout: HBox{}, Children: []Widget{
 			PushButton{AssignTo: &a.trackerStart, Text: "Start tracking", Enabled: false, OnClicked: a.startTracker},
@@ -180,7 +180,8 @@ func (a *App) startTracker() {
 		a.loadTrackerPlaylists()
 		return
 	}
-	selected := false
+	// A running rotator supplies the Spotify playlist itself.
+	selected := a.rotation.On
 	for i := range trackerPlatforms {
 		if a.trackerChoice(i) != "" {
 			selected = true

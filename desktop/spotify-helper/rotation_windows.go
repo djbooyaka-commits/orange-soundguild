@@ -20,9 +20,10 @@ import (
 
 func (a *App) rotationTab() TabPage {
 	return TabPage{Title: "Playlist rotator", Layout: VBox{}, Children: []Widget{
-		Label{Text: "Paste playlist links, one per line. Click Update checklist, tick the playlists to play, then Start rotation."},
+		Label{Text: "Click Load my OSG playlists (or paste playlist links, one per line), tick the playlists to play, then Start rotation."},
 		TextEdit{AssignTo: &a.rotationText, VScroll: true, MinSize: Size{Height: 55}, MaxSize: Size{Height: 80}},
 		Composite{Layout: HBox{}, Children: []Widget{
+			PushButton{AssignTo: &a.rotationLoad, Text: "Load my OSG playlists", OnClicked: a.loadRotationPlaylists},
 			PushButton{AssignTo: &a.rotationRefresh, Text: "Update checklist", OnClicked: a.refreshRotationChecklist},
 			PushButton{AssignTo: &a.rotationSelectAll, Text: "Select All", OnClicked: func() { a.setAllRotation(true) }},
 			PushButton{AssignTo: &a.rotationClearAll, Text: "Clear All", OnClicked: func() { a.setAllRotation(false) }},
@@ -104,6 +105,7 @@ func (a *App) startRotation() {
 	a.rotationText.SetEnabled(false)
 	a.rotationMinutes.SetEnabled(false)
 	a.enableRotationChecklist(false)
+	a.trackWithRotation()
 	a.openRotationPlaylist()
 }
 
@@ -174,6 +176,7 @@ func (a *App) startPointsRotation(items []RotationPlaylist, mode, target int) {
 				a.rotationStatus.SetText("Could not check playlist points: " + err.Error())
 				return
 			}
+			a.adoptTrackerPlaylists(key, r.Playlists)
 			a.beginPointsRotation(items, mode, target, spotifyPoints(r.Playlists))
 		})
 	}()
@@ -206,6 +209,7 @@ func (a *App) beginPointsRotation(items []RotationPlaylist, mode, target int, po
 	a.rotationMode.SetEnabled(false)
 	a.rotationTarget.SetEnabled(false)
 	a.enableRotationChecklist(false)
+	a.trackWithRotation()
 	a.openRotationPlaylist()
 }
 func (a *App) confirmRotation() {
@@ -452,6 +456,69 @@ func (a *App) refreshRotationPoints() {
 				return
 			}
 			a.openRotationPlaylist()
+		})
+	}()
+}
+
+// The lists OSG just returned for this key also serve the Stream tracker.
+func (a *App) adoptTrackerPlaylists(key string, all []trackerPlaylist) {
+	if a.trackerOn || a.trackerLoadedKey == key || key != strings.TrimSpace(a.key.Text()) {
+		return
+	}
+	if a.trackerLoadCancel != nil {
+		a.trackerLoadCancel()
+		a.trackerLoadCancel = nil
+	}
+	a.trackerLoadGeneration++
+	a.fillTrackerPlaylists(all)
+	a.trackerLoadedKey = key
+	a.trackerStart.SetEnabled(len(all) > 0)
+}
+
+// Rotation and tracking run together: points can only be earned while the tracker is on.
+func (a *App) trackWithRotation() {
+	key := strings.TrimSpace(a.key.Text())
+	if a.trackerOn || key == "" || key != a.trackerLoadedKey {
+		return
+	}
+	a.startTracker()
+}
+
+// Fills the rotator from the member's Spotify room playlists on OSG: no copying links.
+func (a *App) loadRotationPlaylists() {
+	if a.rotation.On {
+		return
+	}
+	key := strings.TrimSpace(a.key.Text())
+	if key == "" {
+		a.rotationStatus.SetText("Paste your OSG key above first, then click Load my OSG playlists.")
+		return
+	}
+	a.rotationStatus.SetText("Loading your Spotify room playlists from OSG...")
+	a.rotationLoad.SetEnabled(false)
+	generation := a.rotationGeneration
+	go func() {
+		r, err := trackerAPI(map[string]any{"action": "playlists", "key": key})
+		a.window.Synchronize(func() {
+			if generation != a.rotationGeneration || a.rotation.On {
+				return
+			}
+			a.rotationLoad.SetEnabled(true)
+			if err != nil {
+				a.rotationStatus.SetText("Could not load your OSG playlists: " + err.Error())
+				return
+			}
+			a.adoptTrackerPlaylists(key, r.Playlists)
+			text, added := mergeRotationText(a.rotationText.Text(), r.Playlists)
+			if len(playlistsFor(r.Playlists, "spotify")) == 0 {
+				a.rotationStatus.SetText("OSG has no Spotify room playlists for this key. Join a Spotify room, or paste links by hand.")
+				return
+			}
+			_ = a.rotationText.SetText(text)
+			a.refreshRotationChecklist()
+			if a.rotationChecklist != nil && a.rotationLoadedText == a.rotationText.Text() {
+				a.rotationStatus.SetText(fmt.Sprintf("Added %d playlist(s) from OSG. %d in the checklist - tick the ones to play, then Start rotation.", added, len(a.rotationChecklist.rows)))
+			}
 		})
 	}()
 }

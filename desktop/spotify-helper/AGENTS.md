@@ -26,3 +26,6 @@
 - Run the media reader in MTA mode with distinct case-insensitive PowerShell names for WinRT types and song properties; surface bounded read failures instead of treating them as paused playback.
 
 - Points rotation reads each room playlist's OSG points balance from the same tracker endpoint the Stream tracker uses and moves to the next playlist at a target the member sets, or plays only playlists at 0 pts and moves on as soon as one earns a point; a playlist OSG cannot report a balance for is refused instead of played blind, and points mode carries no timer because the balance alone decides the switch.
+
+- The rotator fills its checklist from the same tracker playlists endpoint (Spotify rows merged into the pasted links by playlist ID), and a started rotation starts the Stream tracker itself; the tracker follows the rotator only once playback is confirmed (rotationState.Playing), never a timer, because points rotation has no deadline.
+- Classic iTunes is absent from Windows media sessions, so the reader asks its COM interface only while the iTunes process exists and releases it after every reading; this never launches iTunes or blocks it from closing, and it fills the Apple Music slot.

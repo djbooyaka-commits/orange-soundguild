@@ -36,6 +36,7 @@ type App struct {
 	rotationList                                         *walk.TableView
 	rotationChecklist                                    *rotationChecklistModel
 	rotationRefresh, rotationSelectAll, rotationClearAll *walk.PushButton
+	rotationLoad                                         *walk.PushButton
 	rotationShuffle                                      *walk.CheckBox
 	rotationLoadedText                                   string
 	rotationExcluded                                     string
