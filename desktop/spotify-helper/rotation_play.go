@@ -34,19 +34,22 @@ function Usable($list,$area,$minWidth) {
 }
 # Scope to Spotify's main landmark, never the sidebar or persistent playback bar.
 function MainArea {
- foreach ($e in $root.FindAll($scope,[System.Windows.Automation.Condition]::TrueCondition)) {
-  if ($e.Current.IsOffscreen) { continue }
-  $role=$e.GetCurrentPropertyValue($A::AriaRoleProperty)
-  if ($role -eq 'main' -or ($e.Current.Name -ieq 'Main' -and $e.Current.ControlType -ne [System.Windows.Automation.ControlType]::Button)) { return $e }
- }
+ # Filter in the provider: never enumerate every Spotify element in PowerShell.
+ $main=[System.Windows.Automation.OrCondition]::new(
+  [System.Windows.Automation.PropertyCondition]::new($A::NameProperty,'Main',$ic),
+  [System.Windows.Automation.PropertyCondition]::new($A::AutomationIdProperty,'main',$ic),
+  [System.Windows.Automation.PropertyCondition]::new($A::LocalizedControlTypeProperty,'main',$ic))
+ $e=$root.FindFirst($scope,$main)
+ if ($e -ne $null -and -not $e.Current.IsOffscreen) { return $e }
  return $null
 }
 Add-Type -Namespace Osg -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);'
-$until=[DateTime]::UtcNow.AddSeconds(25)
-do {
- $area=MainArea
+$area=$null
+for ($attempt=0; $attempt -lt 6; $attempt++) {
+ if ($attempt -gt 0) { Start-Sleep -Seconds 2 }
+ if ($area -eq $null) { $area=MainArea }
  if ($area -ne $null) {
-  $onPage=$area.FindAll($scope,[System.Windows.Automation.PropertyCondition]::new($A::NameProperty,$name,$ic)).Count -gt 0
+  $onPage=$area.FindFirst($scope,[System.Windows.Automation.PropertyCondition]::new($A::NameProperty,$name,$ic)) -ne $null
   if ($onPage) {
    if ((Usable ($area.FindAll($scope,(Named ('Pause '+$name)))) $area 1) -ne $null) { exit 0 }
    $target=Usable ($area.FindAll($scope,(Named ('Play '+$name)))) $area 1
@@ -57,10 +60,10 @@ do {
      exit 0
     } catch {
      [void][Osg.Native]::SetForegroundWindow($hwnd)
-     if ([Osg.Native]::GetForegroundWindow() -ne $hwnd) { exit 4 }
-     if ($target.Current.IsOffscreen -or -not $target.Current.IsEnabled) { continue }
+     if ([Osg.Native]::GetForegroundWindow() -ne $hwnd) { throw 'Spotify could not be brought to the foreground' }
+     if ($target.Current.IsOffscreen -or -not $target.Current.IsEnabled) { throw 'Playlist Play button is no longer visible or enabled' }
      $r=$target.Current.BoundingRectangle
-     if ($r.Width -le 0 -or $r.Height -le 0) { continue }
+     if ($r.Width -le 0 -or $r.Height -le 0) { throw 'Playlist Play button has no clickable bounds' }
      [void][Osg.Native]::SetCursorPos([int]($r.Left+$r.Width/2),[int]($r.Top+$r.Height/2))
      [Osg.Native]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
      [Osg.Native]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
@@ -69,8 +72,17 @@ do {
    }
   }
  }
- Start-Sleep -Milliseconds 400
-} while ([DateTime]::UtcNow -lt $until)
-exit 3
+ # Some Spotify versions expose no main landmark. Only an EXACT playlist-named
+ # control is safe outside it; never use the generic bottom transport Play button.
+ if ($area -eq $null) {
+  if ((Usable ($root.FindAll($scope,(Named ('Pause '+$name)))) $root 1) -ne $null) { exit 0 }
+  $exact=Usable ($root.FindAll($scope,(Named ('Play '+$name)))) $root 1
+  if ($exact -ne $null) {
+   $exact.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+   exit 0
+  }
+ }
+}
+throw 'Could not find the selected playlist Play button after six checks'
 `
 }

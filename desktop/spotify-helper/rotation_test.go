@@ -237,3 +237,24 @@ func TestRotationSettingsPreserveModeAndTarget(t *testing.T) {
 		t.Fatalf("invalid saved mode/target not reset: %+v", got)
 	}
 }
+
+func TestWaitingForPlayDoesNotShowRunning(t *testing.T) {
+	for _, mode := range []int{rotationModeTime, rotationModePoints, rotationModeZero} {
+		r := rotationState{On: true, Mode: mode, Interval: time.Hour}
+		if r.showRunning() {
+			t.Fatal("opening playlist must not overwrite its status")
+		}
+		r.failed(time.Now())
+		if r.showRunning() {
+			t.Fatal("failed Play must retain the error during retry")
+		}
+		r.started(time.Now())
+		if !r.showRunning() {
+			t.Fatal("confirmed playback must show running")
+		}
+		r.stop()
+		if r.showRunning() {
+			t.Fatal("stopped rotation must not show running")
+		}
+	}
+}

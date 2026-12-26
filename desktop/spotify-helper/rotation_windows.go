@@ -226,7 +226,7 @@ func (a *App) confirmRotation() {
 	a.showRotationCountdown()
 }
 func (a *App) showRotationCountdown() {
-	if !a.rotation.On {
+	if !a.rotation.showRunning() {
 		return
 	}
 	if a.rotation.pointsMode() {
@@ -346,14 +346,27 @@ func playSpotifyPlaylist(ctx context.Context, name string) error {
 	for i, u := range units {
 		binary.LittleEndian.PutUint16(raw[2*i:], u)
 	}
-	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(raw))
+	cmd := exec.CommandContext(ctx, "powershell.exe", "-MTA", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(raw))
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	return cmd.Run()
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("Spotify Play check cancelled or timed out: %w", ctx.Err())
+		}
+		detail := strings.TrimSpace(string(output))
+		if len(detail) > 600 {
+			detail = detail[:600]
+		}
+		if detail != "" {
+			return fmt.Errorf("%s: %w", detail, err)
+		}
+	}
+	return err
 }
 
 // Points rotation reports OSG's balance for the playlist now playing.
 func (a *App) showRotationPoints() {
-	if !a.rotation.On || !a.rotation.pointsMode() || a.rotation.Index >= len(a.rotation.Items) {
+	if !a.rotation.showRunning() || !a.rotation.pointsMode() || a.rotation.Index >= len(a.rotation.Items) {
 		return
 	}
 	p := a.rotation.Items[a.rotation.Index]

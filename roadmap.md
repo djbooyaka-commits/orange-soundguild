@@ -103,3 +103,6 @@
 
 - [x] Helper 1.4.5: main-playlist Play targeting and active credited room labels; regression tests and Windows compilation passed. Real switching needs the owner’s Windows test.
 - [x] Room tracker: matching service links instead of Spotify in every room; service selection tests passed.
+
+- [x] Helper 1.4.6: bounded targeted Play lookup, preserve waiting/error status, capture failures; Go regression checks and Windows compilation passed, release packaged.
+- [ ] Helper 1.4.6 Windows check: owner must publish, reopen to update, verify CPU settles and test two playlist switches; Windows Spotify cannot run in this sandbox.

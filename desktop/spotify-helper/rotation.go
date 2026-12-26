@@ -248,6 +248,9 @@ func (r *rotationState) next() {
 	r.Attempts = 0
 }
 
+// Keep opening/retry errors visible until playback has actually been confirmed.
+func (r *rotationState) showRunning() bool { return r.On && r.Playing }
+
 func (r *rotationState) pointsMode() bool { return r.Mode != rotationModeTime }
 
 // The playlist now playing has earned enough to move on.
