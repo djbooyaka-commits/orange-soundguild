@@ -100,3 +100,6 @@
 - [x] Spotify Helper 1.4.2: MTA reader, distinct type/property names, playlist loading before Start and accurate waiting status; regression tests and Windows compilation passed, executable/update manifest packaged.
 - [ ] Spotify Helper 1.4.2 Windows playback check: owner must publish, reopen to update, paste a member key, choose a playlist before Start, and play three consecutive songs; actual Windows media playback cannot be exercised here.
 - [x] Spotify Helper 1.4.3: points rotation - switch to the next playlist at a points target the member sets, or play only 0-pt playlists and move on as soon as one earns a point; Go tests and Windows packaging passed. Real points switching needs Windows testing after publication.
+
+- [x] Helper 1.4.5: main-playlist Play targeting and active credited room labels; regression tests and Windows compilation passed. Real switching needs the owner’s Windows test.
+- [x] Room tracker: matching service links instead of Spotify in every room; service selection tests passed.

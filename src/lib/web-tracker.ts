@@ -23,3 +23,15 @@ export function roomSupportsWebTracker(
     return platform === "spotify" && !playlist.spotifyPlaylistId.startsWith("ext-");
   });
 }
+
+/** Only offer players belonging to this room, with both YouTube listening options. */
+export function roomWebPlayers(platforms: readonly (string | undefined)[]) {
+  const chosen = new Set(platforms.map((p) => p ?? "spotify"));
+  return [
+    { platform: "spotify", name: "Spotify", url: "https://open.spotify.com/" },
+    { platform: "youtube", name: "YouTube", url: "https://www.youtube.com/" },
+    { platform: "youtube", name: "YouTube Music", url: "https://music.youtube.com/" },
+    { platform: "apple_music", name: "Apple Music", url: "https://music.apple.com/" },
+    { platform: "tidal", name: "Tidal", url: "https://tidal.com/" },
+  ].filter((player) => chosen.has(player.platform));
+}

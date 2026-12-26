@@ -324,7 +324,7 @@ function BetaRoomDetail() {
             </div>
           </section>
 
-          {roomSupportsWebTracker(playlists) && <WebTrackerCard />}
+          {roomSupportsWebTracker(playlists) && <WebTrackerCard platforms={playlists.map((p) => p.platform)} />}
           {/* YouTube, Tidal and Apple Music rooms never use the default account. */}
           {roomUsesDefaultLastfm(playlists.map((p) => p.platform)) && <LastfmConnectCard />}
           <RoomLastfmAccount

@@ -6,6 +6,7 @@ import { createWebTrackerKey } from "@/lib/api/web-tracker.functions";
 import { Button } from "@/components/ui/button";
 import {
   isVersionBelow,
+  roomWebPlayers,
   WEB_TRACKER_LATEST_VERSION,
   WEB_TRACKER_MIN_VERSION,
 } from "@/lib/web-tracker";
@@ -16,7 +17,8 @@ type ExtensionStatus = { connected: boolean; username: string | null; version: s
  * One-click link between this account and the OSG Web Player Tracker browser extension.
  * The extension answers on this page, so the card always shows the member's next step.
  */
-export function WebTrackerCard() {
+export function WebTrackerCard({ platforms }: { platforms: readonly (string | undefined)[] }) {
+  const players = roomWebPlayers(platforms);
   const makeKey = useServerFn(createWebTrackerKey);
   const [status, setStatus] = useState<ExtensionStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -110,11 +112,13 @@ export function WebTrackerCard() {
             Connected{status.username ? ` as @${status.username}` : ""}. Click the tracker button in your browser toolbar and pick a playlist.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button asChild size="sm">
-              <a href="https://open.spotify.com/" target="_blank" rel="noreferrer">
-                <ExternalLink /> Open Spotify web player
-              </a>
-            </Button>
+            {players.map((player) => (
+              <Button asChild size="sm" key={player.name}>
+                <a href={player.url} target="_blank" rel="noreferrer">
+                  <ExternalLink /> Open {player.name} web player
+                </a>
+              </Button>
+            ))}
             <Button size="sm" variant="outline" onClick={disconnect}>
               Disconnect this browser
             </Button>

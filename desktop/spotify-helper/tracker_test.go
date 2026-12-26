@@ -254,3 +254,19 @@ func TestSpotifyPointsComeFromRoomPlaylists(t *testing.T) {
 		t.Fatal("other services must not enter the Spotify rotator")
 	}
 }
+
+func TestTrackerStatusNamesCreditedRoomAcrossSongs(t *testing.T) {
+	s := &trackerSlot{Platform: "spotify"}
+	now := time.Unix(1000, 0)
+	s.observe(now, song("Spotify.exe", "First", 100000), "ROTATED")
+	s.PlaylistName = "Next playlist — Next room"
+	s.Phase = phaseAsking
+	s.started(s.Key, trackerResponse{Matched: true, Ticket: "ticket", RequiredMs: 80000, PlaylistName: "Next playlist"}, nil, now)
+	if !strings.Contains(s.statusText(), "Next playlist — Next room") {
+		t.Fatal(s.statusText())
+	}
+	s.observe(now.Add(time.Second), song("Spotify.exe", "Second", 100000), "NEXT")
+	if s.PlaylistName != "" {
+		t.Fatal("old room survived a playlist change")
+	}
+}

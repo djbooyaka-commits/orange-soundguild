@@ -232,14 +232,24 @@ func (a *App) trackerTick(generation int, r mediaReading, now time.Time) {
 		if platform == "spotify" {
 			playlist = spotifyTrackerPlaylist(a.rotation, playlist)
 		}
-		switch slot.observe(now, playingSession(r.Sessions, platform), playlist) {
+		action := slot.observe(now, playingSession(r.Sessions, platform), playlist)
+		for _, p := range a.trackerChoices[i] {
+			if p.ID == playlist {
+				slot.PlaylistName = p.Name
+				if p.Room != "" {
+					slot.PlaylistName += " — " + p.Room
+				}
+				break
+			}
+		}
+		switch action {
 		case actionStart:
 			a.trackerRequest(generation, slot, startPayload(a.trackerKey, slot), true)
 		case actionComplete:
 			a.trackerRequest(generation, slot, map[string]any{"action": "complete", "key": a.trackerKey, "ticket": slot.Ticket}, false)
 		}
 		if r.Error != "" && playingSession(r.Sessions, platform) == nil && playlist != "" {
-			a.trackerStatus[i].SetText(trackerPlatformNames[platform] + ": playback reading unavailable; retrying automatically.")
+			a.trackerStatus[i].SetText(trackerPlatformNames[platform] + " [" + slot.PlaylistName + "]: playback reading unavailable; retrying automatically.")
 		} else {
 			a.trackerStatus[i].SetText(slot.statusText())
 		}

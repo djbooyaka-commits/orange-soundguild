@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math/rand"
 	"os/exec"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -286,7 +285,7 @@ func (a *App) openRotationPlaylist() {
 				a.rotation.failed(time.Now())
 				a.rotationConfirm.SetVisible(true)
 				a.rotationConfirm.SetEnabled(true)
-				a.rotationStatus.SetText("Could not press Play on " + rotationPlaylistLabel(a.rotation.Items[index], index) + " automatically. Trying again by itself shortly — or press Play in Spotify and click the button below.")
+				a.rotationStatus.SetText("Could not start " + rotationPlaylistLabel(a.rotation.Items[index], index) + " automatically (" + err.Error() + "). Retrying shortly — or press the green playlist Play button in Spotify and confirm below.")
 				return
 			}
 			a.rotation.started(time.Now())
@@ -340,59 +339,7 @@ func playSpotifyPlaylist(ctx context.Context, name string) error {
 	}
 	var pid uint32
 	win.GetWindowThreadProcessId(hwnd, &pid)
-	script := `
-$ErrorActionPreference='Stop'
-Add-Type -AssemblyName UIAutomationClient
-Add-Type -AssemblyName UIAutomationTypes
-$p=Get-Process -Id ` + strconv.FormatUint(uint64(pid), 10) + `
-if ([IO.Path]::GetFileName($p.Path) -ine 'Spotify.exe') { exit 2 }
-$hwnd=[IntPtr]` + strconv.FormatUint(uint64(hwnd), 10) + `
-$root=[System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
-$name='` + strings.ReplaceAll(name, "'", "''") + `'
-$A=[System.Windows.Automation.AutomationElement]
-$scope=[System.Windows.Automation.TreeScope]::Descendants
-$ic=[System.Windows.Automation.PropertyConditionFlags]::IgnoreCase
-$isButton=[System.Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)
-function Named($text) { [System.Windows.Automation.AndCondition]::new($isButton,[System.Windows.Automation.PropertyCondition]::new($A::NameProperty,$text,$ic)) }
-function Usable($list,$minWidth,$aboveBar) {
- $bottom=$root.Current.BoundingRectangle.Bottom-110
- $best=$null
- foreach ($b in $list) {
-  $r=$b.Current.BoundingRectangle
-  if (-not $b.Current.IsEnabled -or $b.Current.IsOffscreen -or $r.Width -lt $minWidth) { continue }
-  if ($aboveBar -and ($r.Top+$r.Height/2) -gt $bottom) { continue }
-  if ($best -eq $null -or $r.Width -gt $best.Current.BoundingRectangle.Width) { $best=$b }
- }
- $best
-}
-$until=[DateTime]::UtcNow.AddSeconds(25)
-do {
- $onPage=$root.FindAll($scope,[System.Windows.Automation.PropertyCondition]::new($A::NameProperty,$name,$ic)).Count -gt 0
- if ($onPage) {
-  # Already playing this playlist: its own control reads Pause.
-  if ((Usable ($root.FindAll($scope,(Named ('Pause '+$name)))) 1 $false) -ne $null) { exit 0 }
-  $target=Usable ($root.FindAll($scope,(Named ('Play '+$name)))) 1 $false
-  # Older Spotify labels the playlist's large button just Play; skip the player bar at the bottom.
-  if ($target -eq $null) { $target=Usable ($root.FindAll($scope,(Named 'Play'))) 40 $true }
-  if ($target -ne $null) {
-   try {
-    $target.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    exit 0
-   } catch {
-    Add-Type -Namespace Osg -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);'
-    if ([Osg.Native]::GetForegroundWindow() -ne $hwnd) { exit 4 }
-    $r=$target.Current.BoundingRectangle
-    [void][Osg.Native]::SetCursorPos([int]($r.Left+$r.Width/2),[int]($r.Top+$r.Height/2))
-    [Osg.Native]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
-    [Osg.Native]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
-    exit 0
-   }
-  }
- }
- Start-Sleep -Milliseconds 400
-} while ([DateTime]::UtcNow -lt $until)
-exit 3
-`
+	script := spotifyPlayScript(pid, uintptr(hwnd), name)
 	// Encoded so quotes inside the script survive the Windows command line.
 	units := utf16.Encode([]rune(script))
 	raw := make([]byte, 2*len(units))

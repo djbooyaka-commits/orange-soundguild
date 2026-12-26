@@ -239,7 +239,10 @@ func (s *trackerSlot) started(key string, r trackerResponse, err error, now time
 		s.Phase, s.retryAt = phaseIdle, now.Add(20*time.Second)
 	case r.Matched && r.Ticket != "" && r.RequiredMs > 0:
 		// OSG starts its own clock when it hands out the ticket, so counting restarts here.
-		s.Phase, s.Ticket, s.PlaylistName, s.listened = phaseCounting, r.Ticket, r.PlaylistName, 0
+		s.Phase, s.Ticket, s.listened = phaseCounting, r.Ticket, 0
+		if s.PlaylistName == "" {
+			s.PlaylistName = r.PlaylistName
+		}
 		s.Required = time.Duration(r.RequiredMs) * time.Millisecond
 	default:
 		s.Phase, s.Reason = phaseSkipped, r.Reason
@@ -305,6 +308,9 @@ func shortTitle(title string) string {
 
 func (s *trackerSlot) statusText() string {
 	service := trackerPlatformNames[s.Platform]
+	if s.PlaylistName != "" {
+		service += " [" + s.PlaylistName + "]"
+	}
 	title := shortTitle(s.Title)
 	if s.Playlist == "" {
 		return service + ": not tracking — pick a room playlist."

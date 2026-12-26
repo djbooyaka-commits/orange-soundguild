@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   isVersionBelow,
+  roomWebPlayers,
   roomSupportsWebTracker,
   WEB_TRACKER_LATEST_VERSION,
   WEB_TRACKER_MIN_VERSION,
@@ -28,4 +29,10 @@ test("an older installation is offered the latest download without changing the 
   assert.equal(isVersionBelow("1.4.0", WEB_TRACKER_LATEST_VERSION), true);
   assert.equal(isVersionBelow("1.4.0", WEB_TRACKER_MIN_VERSION), false);
   assert.equal(isVersionBelow("1.1.0", WEB_TRACKER_MIN_VERSION), true);
+});
+
+test("room player links match services without an unrelated Spotify link", () => {
+  assert.deepEqual(roomWebPlayers(["youtube"]).map((p) => p.name), ["YouTube", "YouTube Music"]);
+  assert.deepEqual(roomWebPlayers(["tidal", "apple_music"]).map((p) => p.name), ["Apple Music", "Tidal"]);
+  assert.deepEqual(roomWebPlayers([undefined, "spotify"]).map((p) => p.name), ["Spotify"]);
 });
