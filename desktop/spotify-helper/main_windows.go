@@ -52,6 +52,7 @@ type App struct {
 	rotationModeHelp                                     *walk.Label
 	rotationPointsBusy                                   bool
 	rotationPointsGeneration                             int
+	rotationLog                                          debugLog
 	trackerCombos                                        [3]*walk.ComboBox
 	trackerStatus                                        [3]*walk.Label
 	trackerChoices                                       [3][]trackerPlaylist

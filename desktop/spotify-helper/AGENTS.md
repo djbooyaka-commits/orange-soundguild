@@ -29,3 +29,7 @@
 
 - The rotator fills its checklist from the same tracker playlists endpoint (Spotify rows merged into the pasted links by playlist ID), and a started rotation starts the Stream tracker itself; the tracker follows the rotator only once playback is confirmed (rotationState.Playing), never a timer, because points rotation has no deadline.
 - Classic iTunes is absent from Windows media sessions, so the reader asks its COM interface only while the iTunes process exists and releases it after every reading; this never launches iTunes or blocks it from closing, and it fills the Apple Music slot.
+
+- The media reader requests Windows' playback session manager once and reuses it, renewing only after a failed reading or every 200 readings; a new request per reading can overload Windows' Now Playing service, which keeps spinning after the Helper closes.
+- The Play script reports steps as OSGLOG: lines and one reason as OSGERR: on stdout, and the Helper reads stdout only; PowerShell's CLIXML start-up text on stderr must never reach a label, because an unbroken line stretches the window.
+- Rotator steps go to a bounded in-memory log (Copy debug log, mirrored to rotator-log.txt beside the settings) that never contains the OSG key; this lets members report switching failures without screenshots.

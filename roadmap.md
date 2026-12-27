@@ -106,3 +106,5 @@
 
 - [x] Helper 1.4.6: bounded targeted Play lookup, preserve waiting/error status, capture failures; Go regression checks and Windows compilation passed, release packaged.
 - [ ] Helper 1.4.6 Windows check: owner must publish, reopen to update, verify CPU settles and test two playlist switches; Windows Spotify cannot run in this sandbox.
+- [x] Helper 1.4.7: one reused Windows playback connection (readings every 3 s), short Play failure reasons without Windows start-up text, rotator debug log with Copy debug log; Go checks and Windows compilation passed, release packaged.
+- [ ] Helper 1.4.7 Windows check: owner must publish, reopen to update, watch CPU over a long session, and send the copied debug log after a first-playlist Play failure.

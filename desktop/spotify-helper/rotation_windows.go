@@ -6,7 +6,9 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math/rand"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -45,10 +47,12 @@ func (a *App) rotationTab() TabPage {
 			PushButton{AssignTo: &a.rotationStop, Text: "Stop rotation", Enabled: false, OnClicked: func() {
 				a.stopRotation()
 				a.rotationStatus.SetText("Stopped. No more playlist switches. Spotify keeps playing.")
+				a.logRotation("Stop rotation clicked")
 			}},
+			PushButton{Text: "Copy debug log", OnClicked: a.copyRotationLog},
 		}},
 		PushButton{AssignTo: &a.rotationConfirm, Text: "Music is playing — start countdown", Visible: false, Enabled: false, OnClicked: a.confirmRotation},
-		Label{AssignTo: &a.rotationStatus, Text: "Stopped. Tick playlists, then Start rotation. 180 minutes = 3 hours. Keep this Helper and Spotify open."},
+		Label{AssignTo: &a.rotationStatus, Text: "Stopped. Tick playlists, then Start rotation. 180 minutes = 3 hours. Keep this Helper and Spotify open.", MinSize: Size{Height: 46}},
 	}}
 }
 func (a *App) stopRotation() {
@@ -221,6 +225,7 @@ func (a *App) confirmRotation() {
 		a.rotationCancel = nil
 	}
 	a.rotation.started(time.Now())
+	a.logRotation("Member confirmed music is playing")
 	a.rotationConfirm.SetEnabled(false)
 	a.rotationConfirm.SetVisible(false)
 	a.showRotationCountdown()
@@ -251,9 +256,11 @@ func (a *App) openRotationPlaylist() {
 	a.rotationConfirm.SetEnabled(false)
 	a.rotationConfirm.SetVisible(false)
 	a.rotationStatus.SetText("Opening " + label + " in Spotify...")
+	a.logRotation(fmt.Sprintf("Opening %s (playlist %d of %d, try %d)", label, a.rotation.Index+1, len(a.rotation.Items), a.rotation.Attempts+1))
 	if !win.ShellExecute(a.window.Handle(), syscall.StringToUTF16Ptr("open"), syscall.StringToUTF16Ptr("spotify:playlist:"+p.ID), nil, nil, win.SW_SHOWNORMAL) {
 		a.stopRotation()
 		a.rotationStatus.SetText("OFF — install and open Spotify desktop first.")
+		a.logRotation("Windows could not open the Spotify playlist link")
 		return
 	}
 	a.rotationGeneration++
@@ -269,15 +276,17 @@ func (a *App) openRotationPlaylist() {
 			name = lookupPlaylistName(ctx, p.ID)
 		}
 		err := fmt.Errorf("playlist name unavailable")
+		var steps []string
 		if name != "" {
 			focusSpotifyWindow()
-			err = playSpotifyPlaylist(ctx, name)
+			steps, err = playSpotifyPlaylist(ctx, name)
 		}
 		a.window.Synchronize(func() {
 			if generation != a.rotationGeneration || !a.rotation.On {
 				return
 			}
 			a.rotationCancel = nil
+			a.logRotation(steps...)
 			if name != "" && index < len(a.rotation.Items) {
 				a.rotation.Items[index].Name = name
 			}
@@ -285,10 +294,12 @@ func (a *App) openRotationPlaylist() {
 				a.rotation.failed(time.Now())
 				a.rotationConfirm.SetVisible(true)
 				a.rotationConfirm.SetEnabled(true)
-				a.rotationStatus.SetText("Could not start " + rotationPlaylistLabel(a.rotation.Items[index], index) + " automatically (" + err.Error() + "). Retrying shortly — or press the green playlist Play button in Spotify and confirm below.")
+				a.rotationStatus.SetText("Could not start " + oneLine(rotationPlaylistLabel(a.rotation.Items[index], index), 60) + " automatically: " + oneLine(err.Error(), 140) + "\nRetrying shortly — or press the green playlist Play button in Spotify and confirm below.")
+				a.logRotation("FAILED: " + err.Error())
 				return
 			}
 			a.rotation.started(time.Now())
+			a.logRotation("Play pressed; rotation running")
 			a.showRotationCountdown()
 		})
 	}()
@@ -332,10 +343,10 @@ func (a *App) runRotationTicker() {
 // Press only the Play control of the named playlist, inside a verified Spotify process.
 // Never send Space/MediaPlayPause: those can resume the old playlist or pause music.
 // Every accepted control starts the named playlist, so several matches are equally right.
-func playSpotifyPlaylist(ctx context.Context, name string) error {
+func playSpotifyPlaylist(ctx context.Context, name string) ([]string, error) {
 	hwnd := findSpotifyWindow()
 	if hwnd == 0 {
-		return fmt.Errorf("Spotify window unavailable")
+		return nil, fmt.Errorf("Spotify window not found - open Spotify desktop")
 	}
 	var pid uint32
 	win.GetWindowThreadProcessId(hwnd, &pid)
@@ -348,20 +359,43 @@ func playSpotifyPlaylist(ctx context.Context, name string) error {
 	}
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-MTA", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(raw))
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		if ctx.Err() != nil {
-			return fmt.Errorf("Spotify Play check cancelled or timed out: %w", ctx.Err())
-		}
-		detail := strings.TrimSpace(string(output))
-		if len(detail) > 600 {
-			detail = detail[:600]
-		}
-		if detail != "" {
-			return fmt.Errorf("%s: %w", detail, err)
-		}
+	// Standard output only: PowerShell's start-up text arrives on the error stream.
+	output, err := cmd.Output()
+	steps, reason := parsePlayOutput(string(output))
+	if err == nil {
+		return steps, nil
 	}
-	return err
+	if ctx.Err() != nil {
+		return steps, fmt.Errorf("Spotify Play check timed out or was cancelled")
+	}
+	if reason == "" {
+		reason = "Spotify Play check failed (" + err.Error() + ")"
+	}
+	return steps, fmt.Errorf("%s", reason)
+}
+
+// Every rotator step lands in a small log the member can copy, also kept beside the settings file.
+func (a *App) logRotation(lines ...string) {
+	if len(lines) == 0 {
+		return
+	}
+	a.rotationLog.add(time.Now(), lines...)
+	if path, err := settingsPath(); err == nil {
+		_ = os.MkdirAll(filepath.Dir(path), 0o700)
+		_ = os.WriteFile(filepath.Join(filepath.Dir(path), "rotator-log.txt"), []byte(a.rotationLog.text(embeddedVersion)), 0o600)
+	}
+}
+
+func (a *App) copyRotationLog() {
+	if len(a.rotationLog.lines) == 0 {
+		a.rotationStatus.SetText("The debug log is empty so far. Start rotation first, then copy it after a problem.")
+		return
+	}
+	if err := walk.Clipboard().SetText(a.rotationLog.text(embeddedVersion)); err != nil {
+		a.rotationStatus.SetText("Could not copy the debug log: " + oneLine(err.Error(), 120))
+		return
+	}
+	a.rotationStatus.SetText("Debug log copied. Paste it into your chat with OSG support (Ctrl+V).")
 }
 
 // Points rotation reports OSG's balance for the playlist now playing.

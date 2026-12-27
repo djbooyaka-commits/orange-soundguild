@@ -39,3 +39,14 @@ func TestReaderTypeSurvivesConsecutiveSongReads(t *testing.T) {
 		t.Fatal("bounded reads must report failures instead of silently appearing paused")
 	}
 }
+
+func TestReaderKeepsOneWindowsPlaybackConnection(t *testing.T) {
+	script := mediaReaderScript()
+	loop := strings.Index(script, "while ($true)")
+	if loop < 0 || strings.Count(script, "RequestAsync()") != 1 || !strings.Contains(script[loop:], "if ($mgr -eq $null -or $reads -ge 200) { $mgr=Await ($managerType::RequestAsync())") {
+		t.Fatal("the playback list must be requested once and reused between readings")
+	}
+	if strings.Count(script, "$mgr=$null }") != 2 || !strings.Contains(script, "Start-Sleep -Seconds 3") {
+		t.Fatal("a failed reading must renew the connection, and readings stay 3 seconds apart")
+	}
+}

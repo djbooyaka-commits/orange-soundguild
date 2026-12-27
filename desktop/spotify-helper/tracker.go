@@ -156,7 +156,7 @@ type trackerSlot struct {
 
 const (
 	settleTime  = 4 * time.Second  // a new song's length can lag behind its title
-	maxGap      = 10 * time.Second // readings arrive every 2 seconds; longer gaps are not listening
+	maxGap      = 10 * time.Second // readings arrive every 3 seconds; longer gaps are not listening
 	maxDuration = 4 * 60 * 60 * 1000
 )
 
