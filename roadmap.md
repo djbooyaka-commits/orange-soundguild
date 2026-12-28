@@ -108,3 +108,6 @@
 - [ ] Helper 1.4.6 Windows check: owner must publish, reopen to update, verify CPU settles and test two playlist switches; Windows Spotify cannot run in this sandbox.
 - [x] Helper 1.4.7: one reused Windows playback connection (readings every 3 s), short Play failure reasons without Windows start-up text, rotator debug log with Copy debug log; Go checks and Windows compilation passed, release packaged.
 - [ ] Helper 1.4.7 Windows check: owner must publish, reopen to update, watch CPU over a long session, and send the copied debug log after a first-playlist Play failure.
+
+- [x] Helper 1.4.8: whitespace-tolerant playlist labels, reject sidebar/global landmarks and refresh playlist targeting on each bounded retry; Go race checks and Windows packaging passed.
+- [ ] Helper 1.4.8 Windows check: owner must update and test first playback and several switches, including My lucky Bonus hits 24; actual Windows Spotify cannot run in this sandbox.

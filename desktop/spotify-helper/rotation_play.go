@@ -5,6 +5,11 @@ import (
 	"strings"
 )
 
+// Spotify sometimes collapses repeated whitespace in its accessible labels.
+func normalizedPlaylistName(name string) string {
+	return strings.Join(strings.Fields(name), " ")
+}
+
 // The main landmark excludes the old playlist's persistent transport controls.
 func spotifyPlayScript(pid uint32, hwnd uintptr, name string) string {
 	return `
@@ -19,12 +24,18 @@ $p=Get-Process -Id ` + strconv.FormatUint(uint64(pid), 10) + `
 if ([IO.Path]::GetFileName($p.Path) -ine 'Spotify.exe') { throw 'The window found is not Spotify.exe' }
 $hwnd=[IntPtr]` + strconv.FormatUint(uint64(hwnd), 10) + `
 $root=[System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
-$name='` + strings.ReplaceAll(name, "'", "''") + `'
+$originalName='` + strings.ReplaceAll(name, "'", "''") + `'
+$name='` + strings.ReplaceAll(normalizedPlaylistName(name), "'", "''") + `'
 $A=[System.Windows.Automation.AutomationElement]
 $scope=[System.Windows.Automation.TreeScope]::Descendants
 $ic=[System.Windows.Automation.PropertyConditionFlags]::IgnoreCase
 $isButton=[System.Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)
-function Named($text) { [System.Windows.Automation.AndCondition]::new($isButton,[System.Windows.Automation.PropertyCondition]::new($A::NameProperty,$text,$ic)) }
+function NameCondition($text) {
+ [System.Windows.Automation.OrCondition]::new(
+  [System.Windows.Automation.PropertyCondition]::new($A::NameProperty,$text,$ic),
+  [System.Windows.Automation.PropertyCondition]::new($A::NameProperty,$text.Replace($name,$originalName),$ic))
+}
+function Named($text) { [System.Windows.Automation.AndCondition]::new($isButton,(NameCondition $text)) }
 function Usable($list,$area,$minWidth) {
  $bounds=$area.Current.BoundingRectangle
  $best=$null
@@ -36,15 +47,43 @@ function Usable($list,$area,$minWidth) {
  }
  $best
 }
-# Scope to Spotify's main landmark, never the sidebar or persistent playback bar.
+# Reject broad landmarks containing the sidebar or global navigation.
+function PageOnly($e) {
+ if ($e -eq $null -or $e.Current.IsOffscreen -or $e.Equals($root)) { return $false }
+ $navigation=[System.Windows.Automation.OrCondition]::new((Named 'Home'),(Named 'Collapse Your Library'),(Named 'Expand Your Library'))
+ return $e.FindFirst($scope,$navigation) -eq $null
+}
 function MainArea {
- # Filter in the provider: never enumerate every Spotify element in PowerShell.
  $main=[System.Windows.Automation.OrCondition]::new(
   [System.Windows.Automation.PropertyCondition]::new($A::NameProperty,'Main',$ic),
   [System.Windows.Automation.PropertyCondition]::new($A::AutomationIdProperty,'main',$ic),
   [System.Windows.Automation.PropertyCondition]::new($A::LocalizedControlTypeProperty,'main',$ic))
  $e=$root.FindFirst($scope,$main)
- if ($e -ne $null -and -not $e.Current.IsOffscreen) { return $e }
+ if ((PageOnly $e) -and $e.FindFirst($scope,(NameCondition $name)) -ne $null) { return $e }
+ # Provider-filtered title lookup, not a full-window element scan.
+ $titleType=[System.Windows.Automation.OrCondition]::new(
+  [System.Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty,[System.Windows.Automation.ControlType]::Text),
+  [System.Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty,[System.Windows.Automation.ControlType]::Header))
+ $titles=$root.FindAll($scope,[System.Windows.Automation.AndCondition]::new($titleType,(NameCondition $name)))
+ $libraryEdge=$root.Current.BoundingRectangle.Left
+ foreach ($label in @('Expand Your Library','Search in Playlists')) {
+  $library=$root.FindFirst($scope,(Named $label))
+  if ($library -ne $null -and -not $library.Current.IsOffscreen) { $libraryEdge=[Math]::Max($libraryEdge,$library.Current.BoundingRectangle.Right) }
+ }
+ # Without a sidebar boundary we cannot safely distinguish a sidebar title.
+ if ($libraryEdge -le $root.Current.BoundingRectangle.Left) { return $null }
+ $seen=0
+ foreach ($title in $titles) {
+  if ($seen++ -ge 12) { break }
+  if ($title.Current.IsOffscreen -or $title.Current.BoundingRectangle.Left -le $libraryEdge) { continue }
+  $e=$title
+  for ($level=0; $level -lt 6; $level++) {
+   $e=[System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($e)
+   if (-not (PageOnly $e)) { break }
+   $play=[System.Windows.Automation.OrCondition]::new((Named ('Play '+$name)),(Named ('Pause '+$name)),(Named 'Play'))
+   if ($e.FindFirst($scope,$play) -ne $null) { Log 'Playlist content found from its title (sidebar excluded)'; return $e }
+  }
+ }
  return $null
 }
 Add-Type -Namespace Osg -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);'
@@ -52,10 +91,10 @@ $area=$null
 for ($attempt=0; $attempt -lt 6; $attempt++) {
  if ($attempt -gt 0) { Start-Sleep -Seconds 2 }
  $check=$attempt+1
- if ($area -eq $null) { $area=MainArea }
+ $area=MainArea
  if ($area -eq $null) { Log "check ${check}: Spotify main area not found" }
  if ($area -ne $null) {
-  $onPage=$area.FindFirst($scope,[System.Windows.Automation.PropertyCondition]::new($A::NameProperty,$name,$ic)) -ne $null
+  $onPage=$area.FindFirst($scope,(NameCondition $name)) -ne $null
   if (-not $onPage) { Log "check ${check}: playlist page not showing yet" }
   if ($onPage) {
    if ((Usable ($area.FindAll($scope,(Named ('Pause '+$name)))) $area 1) -ne $null) { Log "check ${check}: playlist already playing"; exit 0 }
@@ -80,17 +119,6 @@ for ($attempt=0; $attempt -lt 6; $attempt++) {
      exit 0
     }
    }
-  }
- }
- # Some Spotify versions expose no main landmark. Only an EXACT playlist-named
- # control is safe outside it; never use the generic bottom transport Play button.
- if ($area -eq $null) {
-  if ((Usable ($root.FindAll($scope,(Named ('Pause '+$name)))) $root 1) -ne $null) { Log "check ${check}: playlist already playing"; exit 0 }
-  $exact=Usable ($root.FindAll($scope,(Named ('Play '+$name)))) $root 1
-  if ($exact -ne $null) {
-   Log "check ${check}: pressing the playlist's own Play button"
-   $exact.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-   exit 0
   }
  }
 }
