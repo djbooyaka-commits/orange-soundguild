@@ -260,7 +260,7 @@ function TermsPage() {
 
         <Section n={13} title="Privacy">
           <p>
-            Our collection and use of personal information is governed by our Privacy Policy.
+            Our collection and use of personal information is governed by our <Link to="/privacy" className="text-primary underline">Privacy Policy</Link>.
           </p>
           <p>
             By using the Platform, you acknowledge that your information will be processed as

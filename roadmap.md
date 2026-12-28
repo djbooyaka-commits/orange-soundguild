@@ -1,3 +1,6 @@
+- [x] Privacy Policy: public /privacy page linked from both Terms views; desktop navigation and public mobile layout verified. Android-specific policy and Google Play release review remain deferred until the app exists.
+- [ ] Standalone Android OSG Stream Tracker: deferred to a later daily allowance; keep Phone Remote separate. Phone permissions, playback detection and Google Play requirements need verification before release.
+- [ ] Cross-room tracker points: awaiting choice of OSG Artists only versus all Curator playlists, and whether Last.fm room points are retained; no changes to crediting yet.
 - [x] Spotify Helper: holding-playlist paste option keeps the original queue pending; Go tests and Windows v1.2.3 packaging passed. Actual holding paste needs Windows/Spotify testing after publication.
 - [x] Curator playlists tab: show joined playlists with direct Spotify links.
 - [x] Last.fm track submissions: show the destination playlist name to members.

@@ -24,6 +24,7 @@ import { Route as MessagesRouteImport } from './routes/messages'
 import { Route as PcRemoteRouteImport } from './routes/pc-remote'
 import { Route as PlaylistSubmitRouteImport } from './routes/playlist-submit'
 import { Route as PostsRouteImport } from './routes/posts'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ReferralsRouteImport } from './routes/referrals'
 import { Route as RemoteRouteImport } from './routes/remote'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
@@ -131,6 +132,11 @@ const PlaylistSubmitRoute = PlaylistSubmitRouteImport.update({
 const PostsRoute = PostsRouteImport.update({
   id: '/posts',
   path: '/posts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReferralsRoute = ReferralsRouteImport.update({
@@ -320,6 +326,7 @@ export interface FileRoutesByFullPath {
   '/pc-remote': typeof PcRemoteRoute
   '/playlist-submit': typeof PlaylistSubmitRoute
   '/posts': typeof PostsRoute
+  '/privacy': typeof PrivacyRoute
   '/referrals': typeof ReferralsRoute
   '/remote': typeof RemoteRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -370,6 +377,7 @@ export interface FileRoutesByTo {
   '/pc-remote': typeof PcRemoteRoute
   '/playlist-submit': typeof PlaylistSubmitRoute
   '/posts': typeof PostsRoute
+  '/privacy': typeof PrivacyRoute
   '/referrals': typeof ReferralsRoute
   '/remote': typeof RemoteRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -421,6 +429,7 @@ export interface FileRoutesById {
   '/pc-remote': typeof PcRemoteRoute
   '/playlist-submit': typeof PlaylistSubmitRoute
   '/posts': typeof PostsRoute
+  '/privacy': typeof PrivacyRoute
   '/referrals': typeof ReferralsRoute
   '/remote': typeof RemoteRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -473,6 +482,7 @@ export interface FileRouteTypes {
     | '/pc-remote'
     | '/playlist-submit'
     | '/posts'
+    | '/privacy'
     | '/referrals'
     | '/remote'
     | '/reset-password'
@@ -523,6 +533,7 @@ export interface FileRouteTypes {
     | '/pc-remote'
     | '/playlist-submit'
     | '/posts'
+    | '/privacy'
     | '/referrals'
     | '/remote'
     | '/reset-password'
@@ -573,6 +584,7 @@ export interface FileRouteTypes {
     | '/pc-remote'
     | '/playlist-submit'
     | '/posts'
+    | '/privacy'
     | '/referrals'
     | '/remote'
     | '/reset-password'
@@ -624,6 +636,7 @@ export interface RootRouteChildren {
   PcRemoteRoute: typeof PcRemoteRoute
   PlaylistSubmitRoute: typeof PlaylistSubmitRoute
   PostsRoute: typeof PostsRoute
+  PrivacyRoute: typeof PrivacyRoute
   ReferralsRoute: typeof ReferralsRoute
   RemoteRoute: typeof RemoteRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
@@ -763,6 +776,13 @@ declare module '@tanstack/react-router' {
       path: '/posts'
       fullPath: '/posts'
       preLoaderRoute: typeof PostsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/referrals': {
@@ -1026,6 +1046,7 @@ const rootRouteChildren: RootRouteChildren = {
   PcRemoteRoute: PcRemoteRoute,
   PlaylistSubmitRoute: PlaylistSubmitRoute,
   PostsRoute: PostsRoute,
+  PrivacyRoute: PrivacyRoute,
   ReferralsRoute: ReferralsRoute,
   RemoteRoute: RemoteRoute,
   ResetPasswordRoute: ResetPasswordRoute,

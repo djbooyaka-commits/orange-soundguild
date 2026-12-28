@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+
 function Section({
   n,
   title,
@@ -228,7 +230,7 @@ export function TermsContent() {
       </Section>
 
       <Section n={13} title="Privacy">
-        <p>Our collection and use of personal information is governed by our Privacy Policy.</p>
+        <p>Our collection and use of personal information is governed by our <Link to="/privacy" className="text-primary underline">Privacy Policy</Link>.</p>
         <p>
           By using the Platform, you acknowledge that your information will be processed as
           described in that policy.
