@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { NoPassStars } from "@/components/NoPassStars";
+import { PassScheduleBar } from "@/components/PassScheduleBar";
+import { hasPass, type PassSchedule } from "@/lib/pass-schedule";
 import { PointTimelineButton } from "@/components/PointTimelineButton";
 import { CuratorRoomNotice } from "@/components/CuratorRoomNotice";
 import {
@@ -155,6 +157,7 @@ export function CuratorTeamRoom({ room }: { room: TeamRoom }) {
   const undoAllFn = useServerFn(curatorTeamUndoRemoveAll);
   const lastAllFn = useServerFn(curatorTeamLastRemoveAll);
   const [autoStars, setAutoStars] = useState<number | null>(null);
+  const [schedule, setSchedule] = useState<PassSchedule | null>(null);
   const [autoRemovedIds, setAutoRemovedIds] = useState<string[]>([]);
   const [pendingRestoreIds, setPendingRestoreIds] = useState<string[]>([]);
   const [undoBatch, setUndoBatch] = useState<string | null>(null);
@@ -164,6 +167,7 @@ export function CuratorTeamRoom({ room }: { room: TeamRoom }) {
     try {
       const r = await autoSyncFn({ data: { playlistId: room.playlist_id } });
       setAutoStars(r.autoRemoveStars);
+      setSchedule(r.schedule);
       setAutoRemovedIds(r.removedUserIds);
       setPendingRestoreIds(r.pendingRestoreUserIds ?? []);
     } catch {}
@@ -382,8 +386,7 @@ export function CuratorTeamRoom({ room }: { room: TeamRoom }) {
   };
 
   const isRecentlyDeducted = (m: CuratorTeamMember) =>
-    !!m.last_deduction_at &&
-    Date.now() - new Date(m.last_deduction_at).getTime() < periodDays * 24 * 60 * 60 * 1000;
+    hasPass(m.last_deduction_at, periodDays, schedule?.slot ?? null);
   const passRank = (m: CuratorTeamMember) =>
     isRecentlyDeducted(m) ? 0 : 1;
   const eligibleForPass = members.filter(
@@ -426,6 +429,19 @@ export function CuratorTeamRoom({ room }: { room: TeamRoom }) {
           Everyone in this room needs at least {room.team_weekly_min} points per {periodDays === 30 ? "30 days" : periodDays === 1 ? "day" : "week"} from this
           playlist for their tracks to stay on it.
         </p>
+
+        {schedule && (
+          <PassScheduleBar
+            kind="team"
+            id={room.playlist_id}
+            schedule={schedule}
+            periodDays={periodDays}
+            min={room.team_weekly_min}
+            canEdit={room.is_owner}
+            autoRemoveOn={!!autoStars}
+            onSaved={loadAuto}
+          />
+        )}
 
         <CuratorRoomNotice scope="team" roomKey={room.playlist_id} />
 
@@ -733,6 +749,7 @@ export function CuratorTeamRoom({ room }: { room: TeamRoom }) {
                           lastDeductionAt={m.last_deduction_at}
                           joinedAt={(m as any).created_at ?? null}
                           periodDays={periodDays}
+                          slot={schedule?.slot ?? null}
                         />
                         {autoRemovedIds.includes(m.user_id) && !pendingRestoreIds.includes(m.user_id) && (
                           <span

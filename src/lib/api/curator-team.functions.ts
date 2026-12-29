@@ -434,80 +434,10 @@ export const curatorTeamSyncAutoRemovals = createServerFn({ method: "POST" })
         .maybeSingle();
       if (!me) throw new Error("Not a member of this room");
     }
-    const periodDays = Number(pl.min_period_days) || 7;
-    let pendingRestoreUserIds: string[] = [];
-    try {
-      const [{ data: members }, { data: adjs }] = await Promise.all([
-        supabaseAdmin.from("curator_team_members").select("user_id, created_at").eq("playlist_id", pl.id),
-        supabaseAdmin
-          .from("curator_team_point_adjustments")
-          .select("user_id, created_at")
-          .eq("playlist_id", pl.id)
-          .lt("delta", 0),
-      ]);
-      const last = new Map<string, string>();
-      for (const a of adjs ?? []) {
-        const p = last.get(a.user_id);
-        if (!p || a.created_at > p) last.set(a.user_id, a.created_at);
-      }
-      const { syncAutoRemovals } = await import("./beta-auto-remove.server");
-      const { parseSpotifyTrackId } = await import("./beta-spotify.server");
-      let tokenPromise: Promise<string | null> | null = null;
-      const getToken = () =>
-        (tokenPromise ??= import("./curator-submissions.functions").then(async (m) => {
-          const r: any = await m.getCuratorAccessToken(pl.curator_id, supabaseAdmin);
-          return (r?.accessToken as string) ?? null;
-        }));
-      const { data: existing } = await supabaseAdmin
-        .from("curator_team_auto_removals")
-        .select("user_id")
-        .eq("playlist_id", pl.id)
-        .limit(1);
-      // Only touch Spotify when the feature is on, or tracks still need restoring.
-      if (pl.auto_remove_stars || existing?.length) {
-        const r = await syncAutoRemovals(supabaseAdmin, {
-          playlistId: pl.id,
-          spotifyPlaylistId: pl.spotify_playlist_id,
-          ownerId: pl.curator_id,
-          threshold: pl.auto_remove_stars ?? null,
-          periodDays,
-          members: (members ?? []).map((m: any) => ({
-            user_id: m.user_id,
-            joined_at: m.created_at ?? null,
-            last_deduction_at: last.get(m.user_id) ?? null,
-          })),
-          removalsTable: "curator_team_auto_removals",
-          accessToken: await getToken(),
-          trackIdsByUser: async (uids) => {
-            const { data: links } = await supabaseAdmin
-              .from("curator_team_member_links")
-              .select("user_id, track_urls")
-              .eq("playlist_id", pl.id)
-              .in("user_id", uids);
-            const out = new Map<string, string[]>();
-            for (const l of links ?? []) {
-              const ids = ((l.track_urls as string[] | null) ?? [])
-                .map((u) => parseSpotifyTrackId(u))
-                .filter(Boolean) as string[];
-              out.set(l.user_id, ids);
-            }
-            return out;
-          },
-        });
-        pendingRestoreUserIds = r.pendingRestore;
-      }
-    } catch (e) {
-      console.error("Team auto-remove sync failed", e);
-    }
-    const { data: rows } = await supabaseAdmin
-      .from("curator_team_auto_removals")
-      .select("user_id")
-      .eq("playlist_id", pl.id);
-    return {
-      autoRemoveStars: (pl.auto_remove_stars as number | null) ?? null,
-      removedUserIds: Array.from(new Set((rows ?? []).map((r: any) => r.user_id as string))),
-      pendingRestoreUserIds,
-    };
+    const { loadTeamRoom, runTeamAutoRemove } = await import("./team-pass.server");
+    const room = await loadTeamRoom(supabaseAdmin, "team", pl.id);
+    if (!room) throw new Error("Playlist not found");
+    return { autoRemoveStars: room.threshold, schedule: room.schedule, ...(await runTeamAutoRemove(supabaseAdmin, room)) };
   });
 
 /** Curator removes every member's points in one go; returns a batch id that Undo can reverse. */

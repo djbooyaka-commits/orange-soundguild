@@ -26,7 +26,7 @@ const POINT_TTL_DAYS = 30;
 async function loadPlaylist(supabaseAdmin: any, playlistId: string) {
   const { data: pl } = await supabaseAdmin
     .from("beta_room_playlists")
-    .select("id, room_id, name, image_url, weekly_min, spotify_playlist_id, is_team, min_period_days, curator_notice, track_hold_days, platform, external_url, auto_remove_stars")
+    .select("id, room_id, name, image_url, weekly_min, spotify_playlist_id, is_team, min_period_days, curator_notice, track_hold_days, platform, external_url, auto_remove_stars, pass_slot_utc, pass_utc_offset")
     .eq("id", playlistId)
     .maybeSingle();
   if (!pl) throw new Error("Playlist not found");
@@ -264,29 +264,16 @@ export const getBetaPlaylistRoom = createServerFn({ method: "POST" })
     });
 
     const autoRemoveStars = ((pl as any).auto_remove_stars as number | null) ?? null;
-    const periodDaysVal = ((pl as any).min_period_days as number | null) ?? 7;
     let autoRemovedUserIds: string[] = [];
     let pendingRestoreUserIds: string[] = [];
-    if ((pl.is_team as boolean | null) && ((pl as any).platform ?? "spotify") === "spotify") {
-      try {
-        const { syncAutoRemovals } = await import("./beta-auto-remove.server");
-        const r = await syncAutoRemovals(supabaseAdmin, {
-          playlistId: pl.id as string,
-          spotifyPlaylistId: pl.spotify_playlist_id as string,
-          ownerId: room.owner_id as string,
-          threshold: autoRemoveStars,
-          periodDays: periodDaysVal,
-          members: members_,
-        });
-        pendingRestoreUserIds = r.pendingRestore;
-      } catch (e) {
-        console.error("auto-remove sync failed", e);
+    if (pl.is_team as boolean | null) {
+      const { loadTeamRoom, runTeamAutoRemove } = await import("./team-pass.server");
+      const teamRoom = await loadTeamRoom(supabaseAdmin, "room", pl.id as string);
+      if (teamRoom) {
+        const r = await runTeamAutoRemove(supabaseAdmin, teamRoom);
+        autoRemovedUserIds = r.removedUserIds;
+        pendingRestoreUserIds = r.pendingRestoreUserIds;
       }
-      const { data: ar } = await (supabaseAdmin as any)
-        .from("beta_playlist_auto_removals")
-        .select("user_id")
-        .eq("playlist_id", pl.id);
-      autoRemovedUserIds = Array.from(new Set((ar ?? []).map((r: any) => r.user_id as string)));
     }
 
     return {
@@ -294,6 +281,10 @@ export const getBetaPlaylistRoom = createServerFn({ method: "POST" })
       pendingRestoreUserIds,
       playlist: {
         autoRemoveStars,
+        passSchedule: {
+          slot: ((pl as any).pass_slot_utc as number | null) ?? null,
+          offset: Number((pl as any).pass_utc_offset ?? 8),
+        },
         id: pl.id as string,
         roomId: room.id as string,
         name: pl.name as string,

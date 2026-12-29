@@ -1,23 +1,20 @@
 import { Star } from "lucide-react";
-
-const DAY = 24 * 60 * 60 * 1000;
+import { noPassStars } from "@/lib/pass-schedule";
 
 /** One small red star per day (max 7) a member has gone without a curator pass. */
 export function NoPassStars({
   lastDeductionAt,
   joinedAt,
   periodDays = 7,
+  slot = null,
 }: {
   lastDeductionAt: string | null;
   joinedAt: string | null;
   periodDays?: number;
+  /** The room's shared check time, when it has one. */
+  slot?: number | null;
 }) {
-  const now = Date.now();
-  const starts = [now - 7 * DAY];
-  if (lastDeductionAt) starts.push(new Date(lastDeductionAt).getTime() + periodDays * DAY);
-  if (joinedAt) starts.push(new Date(joinedAt).getTime());
-  const since = Math.max(...starts.filter((n) => isFinite(n)));
-  const count = Math.min(7, Math.max(1, Math.ceil((now - since) / DAY)));
+  const count = noPassStars(lastDeductionAt, joinedAt, periodDays, slot);
   return (
     <span
       className="inline-flex items-center"

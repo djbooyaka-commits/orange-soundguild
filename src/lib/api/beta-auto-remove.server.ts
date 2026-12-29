@@ -1,21 +1,24 @@
+import { hasPass, noPassStars } from "../pass-schedule.ts";
+
 const DAY = 24 * 60 * 60 * 1000;
 
-/** Same count the red stars show: days (max 7) a member has gone without a curator pass. */
-export function noPassStarCount(
-  lastDeductionAt: string | null,
-  joinedAt: string | null,
-  periodDays: number,
-  now = Date.now(),
-): number {
-  const starts = [now - 7 * DAY];
-  if (lastDeductionAt) starts.push(new Date(lastDeductionAt).getTime() + periodDays * DAY);
-  if (joinedAt) starts.push(new Date(joinedAt).getTime());
-  const since = Math.max(...starts.filter((n) => isFinite(n)));
-  return Math.min(7, Math.max(1, Math.ceil((now - since) / DAY)));
-}
-
-export function hasRecentPass(lastDeductionAt: string | null, periodDays: number, now = Date.now()) {
-  return !!lastDeductionAt && now - new Date(lastDeductionAt).getTime() < periodDays * DAY;
+/**
+ * What should happen to a member's tracks. With a room schedule (`pace` set), being ahead in points
+ * always keeps tracks on, and 2 days under the daily target takes them off even during a pass.
+ */
+export function removalDecision(m: {
+  isRemoved: boolean;
+  passed: boolean;
+  stars: number;
+  threshold: number | null;
+  pace?: { ahead: boolean; daysUnder: number };
+}): "keep" | "remove" | "restore" {
+  const safe = !!m.pace?.ahead;
+  const behind = !!m.pace && !safe && m.pace.daysUnder >= 2;
+  const ok = safe || (m.passed && !behind);
+  if (m.isRemoved) return ok || !m.threshold ? "restore" : "keep";
+  if (!m.threshold || ok) return "keep";
+  return behind || m.stars >= m.threshold ? "remove" : "keep";
 }
 
 async function spotifyRemove(token: string, playlistId: string, trackIds: string[]) {
@@ -110,7 +113,9 @@ export async function syncAutoRemovals(
     threshold: number | null;
     periodDays: number;
     /** `passed` overrides the pass check, e.g. a member who already meets the room minimum. */
-    members: { user_id: string; last_deduction_at: string | null; joined_at: string | null; passed?: boolean }[];
+    members: { user_id: string; last_deduction_at: string | null; joined_at: string | null; passed?: boolean; pace?: { ahead: boolean; daysUnder: number } }[];
+    /** The room's shared check time, so passes end together. */
+    slot?: number | null;
     /** Spotify stream tracker team rooms keep their own removal list and member links. */
     removalsTable?: string;
     accessToken?: string | null;
@@ -133,12 +138,15 @@ export async function syncAutoRemovals(
   const toRemoveUsers: string[] = [];
   for (const m of opts.members) {
     if (m.user_id === opts.ownerId) continue;
-    const passed = m.passed ?? hasRecentPass(m.last_deduction_at, opts.periodDays);
-    const isRemoved = removedBy.has(m.user_id);
-    const stars = noPassStarCount(m.last_deduction_at, m.joined_at, opts.periodDays);
-    if (isRemoved && (passed || !opts.threshold)) toRestore.push(m.user_id);
-    else if (!isRemoved && !passed && opts.threshold && stars >= opts.threshold)
-      toRemoveUsers.push(m.user_id);
+    const action = removalDecision({
+      isRemoved: removedBy.has(m.user_id),
+      passed: m.passed ?? hasPass(m.last_deduction_at, opts.periodDays, opts.slot ?? null),
+      stars: noPassStars(m.last_deduction_at, m.joined_at, opts.periodDays, opts.slot ?? null),
+      threshold: opts.threshold,
+      pace: m.pace,
+    });
+    if (action === "restore") toRestore.push(m.user_id);
+    else if (action === "remove") toRemoveUsers.push(m.user_id);
   }
   /** Members who have a pass but whose tracks are not confirmed back on the playlist yet. */
   const pendingRestore: string[] = [];

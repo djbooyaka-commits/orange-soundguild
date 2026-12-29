@@ -54,6 +54,7 @@ import { Route as ApiPublicHooksCleanupChatLinksRouteImport } from './routes/api
 import { Route as ApiPublicHooksCleanupChatMediaRouteImport } from './routes/api/public/hooks/cleanup-chat-media'
 import { Route as ApiPublicHooksSyncActiveSpotifyRouteImport } from './routes/api/public/hooks/sync-active-spotify'
 import { Route as ApiPublicHooksSyncPlaylistTracksRouteImport } from './routes/api/public/hooks/sync-playlist-tracks'
+import { Route as ApiPublicHooksTeamPassScheduleRouteImport } from './routes/api/public/hooks/team-pass-schedule'
 import { Route as ApiPublicRemotePairRouteImport } from './routes/api/public/remote/pair'
 import { Route as ApiPublicRemotePollRouteImport } from './routes/api/public/remote/poll'
 import { Route as ApiPublicSpotifyCallbackRouteImport } from './routes/api/public/spotify/callback'
@@ -288,6 +289,12 @@ const ApiPublicHooksSyncPlaylistTracksRoute =
     path: '/api/public/hooks/sync-playlist-tracks',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksTeamPassScheduleRoute =
+  ApiPublicHooksTeamPassScheduleRouteImport.update({
+    id: '/api/public/hooks/team-pass-schedule',
+    path: '/api/public/hooks/team-pass-schedule',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicRemotePairRoute = ApiPublicRemotePairRouteImport.update({
   id: '/api/public/remote/pair',
   path: '/api/public/remote/pair',
@@ -356,6 +363,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/cleanup-chat-media': typeof ApiPublicHooksCleanupChatMediaRoute
   '/api/public/hooks/sync-active-spotify': typeof ApiPublicHooksSyncActiveSpotifyRoute
   '/api/public/hooks/sync-playlist-tracks': typeof ApiPublicHooksSyncPlaylistTracksRoute
+  '/api/public/hooks/team-pass-schedule': typeof ApiPublicHooksTeamPassScheduleRoute
   '/api/public/remote/pair': typeof ApiPublicRemotePairRoute
   '/api/public/remote/poll': typeof ApiPublicRemotePollRoute
   '/api/public/spotify/callback': typeof ApiPublicSpotifyCallbackRoute
@@ -407,6 +415,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/cleanup-chat-media': typeof ApiPublicHooksCleanupChatMediaRoute
   '/api/public/hooks/sync-active-spotify': typeof ApiPublicHooksSyncActiveSpotifyRoute
   '/api/public/hooks/sync-playlist-tracks': typeof ApiPublicHooksSyncPlaylistTracksRoute
+  '/api/public/hooks/team-pass-schedule': typeof ApiPublicHooksTeamPassScheduleRoute
   '/api/public/remote/pair': typeof ApiPublicRemotePairRoute
   '/api/public/remote/poll': typeof ApiPublicRemotePollRoute
   '/api/public/spotify/callback': typeof ApiPublicSpotifyCallbackRoute
@@ -459,6 +468,7 @@ export interface FileRoutesById {
   '/api/public/hooks/cleanup-chat-media': typeof ApiPublicHooksCleanupChatMediaRoute
   '/api/public/hooks/sync-active-spotify': typeof ApiPublicHooksSyncActiveSpotifyRoute
   '/api/public/hooks/sync-playlist-tracks': typeof ApiPublicHooksSyncPlaylistTracksRoute
+  '/api/public/hooks/team-pass-schedule': typeof ApiPublicHooksTeamPassScheduleRoute
   '/api/public/remote/pair': typeof ApiPublicRemotePairRoute
   '/api/public/remote/poll': typeof ApiPublicRemotePollRoute
   '/api/public/spotify/callback': typeof ApiPublicSpotifyCallbackRoute
@@ -512,6 +522,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/cleanup-chat-media'
     | '/api/public/hooks/sync-active-spotify'
     | '/api/public/hooks/sync-playlist-tracks'
+    | '/api/public/hooks/team-pass-schedule'
     | '/api/public/remote/pair'
     | '/api/public/remote/poll'
     | '/api/public/spotify/callback'
@@ -563,6 +574,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/cleanup-chat-media'
     | '/api/public/hooks/sync-active-spotify'
     | '/api/public/hooks/sync-playlist-tracks'
+    | '/api/public/hooks/team-pass-schedule'
     | '/api/public/remote/pair'
     | '/api/public/remote/poll'
     | '/api/public/spotify/callback'
@@ -614,6 +626,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/cleanup-chat-media'
     | '/api/public/hooks/sync-active-spotify'
     | '/api/public/hooks/sync-playlist-tracks'
+    | '/api/public/hooks/team-pass-schedule'
     | '/api/public/remote/pair'
     | '/api/public/remote/poll'
     | '/api/public/spotify/callback'
@@ -665,6 +678,7 @@ export interface RootRouteChildren {
   ApiPublicHooksCleanupChatMediaRoute: typeof ApiPublicHooksCleanupChatMediaRoute
   ApiPublicHooksSyncActiveSpotifyRoute: typeof ApiPublicHooksSyncActiveSpotifyRoute
   ApiPublicHooksSyncPlaylistTracksRoute: typeof ApiPublicHooksSyncPlaylistTracksRoute
+  ApiPublicHooksTeamPassScheduleRoute: typeof ApiPublicHooksTeamPassScheduleRoute
   ApiPublicRemotePairRoute: typeof ApiPublicRemotePairRoute
   ApiPublicRemotePollRoute: typeof ApiPublicRemotePollRoute
   ApiPublicSpotifyCallbackRoute: typeof ApiPublicSpotifyCallbackRoute
@@ -988,6 +1002,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksSyncPlaylistTracksRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/team-pass-schedule': {
+      id: '/api/public/hooks/team-pass-schedule'
+      path: '/api/public/hooks/team-pass-schedule'
+      fullPath: '/api/public/hooks/team-pass-schedule'
+      preLoaderRoute: typeof ApiPublicHooksTeamPassScheduleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/remote/pair': {
       id: '/api/public/remote/pair'
       path: '/api/public/remote/pair'
@@ -1075,6 +1096,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksCleanupChatMediaRoute: ApiPublicHooksCleanupChatMediaRoute,
   ApiPublicHooksSyncActiveSpotifyRoute: ApiPublicHooksSyncActiveSpotifyRoute,
   ApiPublicHooksSyncPlaylistTracksRoute: ApiPublicHooksSyncPlaylistTracksRoute,
+  ApiPublicHooksTeamPassScheduleRoute: ApiPublicHooksTeamPassScheduleRoute,
   ApiPublicRemotePairRoute: ApiPublicRemotePairRoute,
   ApiPublicRemotePollRoute: ApiPublicRemotePollRoute,
   ApiPublicSpotifyCallbackRoute: ApiPublicSpotifyCallbackRoute,

@@ -26,6 +26,8 @@ import { signMany } from "@/lib/signMedia";
 import defaultAvatar from "@/assets/avatar.jpg";
 import { OsgDailyStreams } from "@/components/OsgDailyStreams";
 import { NoPassStars } from "@/components/NoPassStars";
+import { PassScheduleBar } from "@/components/PassScheduleBar";
+import { hasPass, type PassSchedule } from "@/lib/pass-schedule";
 import { PointTimelineButton } from "@/components/PointTimelineButton";
 import { CuratorRoomNotice } from "@/components/CuratorRoomNotice";
 
@@ -121,12 +123,14 @@ export function OsgArtistsTab({ myUserId }: { myUserId?: string | null } = {}) {
   const autoSetFn = useServerFn(osgSetAutoRemoveStars);
   const autoSyncFn = useServerFn(osgSyncAutoRemovals);
   const [autoStars, setAutoStars] = useState<Record<string, number | null>>({});
+  const [schedules, setSchedules] = useState<Record<string, PassSchedule | null>>({});
   const [autoRemoved, setAutoRemoved] = useState<Record<string, string[]>>({});
   const [pendingRestore, setPendingRestore] = useState<Record<string, string[]>>({});
   const syncAuto = async (curatorId: string) => {
     try {
       const r = await autoSyncFn({ data: { curatorId } });
       setAutoStars((s) => ({ ...s, [curatorId]: r.autoRemoveStars }));
+      setSchedules((s) => ({ ...s, [curatorId]: r.schedule }));
       setAutoRemoved((s) => ({ ...s, [curatorId]: r.removedUserIds }));
       setPendingRestore((s) => ({ ...s, [curatorId]: r.pendingRestoreUserIds ?? [] }));
     } catch {}
@@ -215,9 +219,9 @@ export function OsgArtistsTab({ myUserId }: { myUserId?: string | null } = {}) {
   };
 
   // Passing members (at/above minimum, or green star = pts removed in last 3 days) sort to the top
-  const isRecentlyDeducted = (p: { last_deduction_at?: string | null }) =>
-    !!p.last_deduction_at &&
-    Date.now() - new Date(p.last_deduction_at).getTime() < 7 * 24 * 60 * 60 * 1000;
+  const slotOf = (curatorId?: string | null) => schedules[curatorId ?? myUserId ?? ""]?.slot ?? null;
+  const isRecentlyDeducted = (p: { last_deduction_at?: string | null; curator_id?: string }) =>
+    hasPass(p.last_deduction_at, 7, slotOf(p.curator_id));
   const passRank = (p: { weekly_points: number; weekly_min: number; last_deduction_at?: string | null }) =>
     isRecentlyDeducted(p) ? 0 : 1;
   // The signed-in user's own card always comes first.
@@ -454,10 +458,8 @@ export function OsgArtistsTab({ myUserId }: { myUserId?: string | null } = {}) {
     }
   };
 
-  const isPassed = (d?: string | null) =>
-    !!d && Date.now() - new Date(d).getTime() < 7 * 24 * 60 * 60 * 1000;
   const eligiblePicks = picks.filter(
-    (a: any) => !isPassed(a.last_deduction_at) && a.weekly_points >= (a.weekly_min || DEFAULT_WEEKLY_MIN) && a.weekly_points > 0,
+    (a: any) => !isRecentlyDeducted(a) && a.weekly_points >= (a.weekly_min || DEFAULT_WEEKLY_MIN) && a.weekly_points > 0,
   );
   const [bulkBusy, setBulkBusy] = useState(false);
   const bulkPass = async () => {
@@ -514,9 +516,7 @@ export function OsgArtistsTab({ myUserId }: { myUserId?: string | null } = {}) {
     trailing?: React.ReactNode,
   ) => {
     const min = a.weekly_min || DEFAULT_WEEKLY_MIN;
-    const recentlyDeducted =
-      !!a.last_deduction_at &&
-      Date.now() - new Date(a.last_deduction_at).getTime() < 7 * 24 * 60 * 60 * 1000;
+    const recentlyDeducted = isRecentlyDeducted(a);
     // A green star (points removed by the curator in the last 3 days) counts as a pass
     const below = !recentlyDeducted && a.weekly_points < min;
     const typeLabel =
@@ -590,7 +590,7 @@ export function OsgArtistsTab({ myUserId }: { myUserId?: string | null } = {}) {
             {below ? (
               <span className="inline-flex items-center gap-1 font-semibold">
                 Below minimum
-                <NoPassStars lastDeductionAt={a.last_deduction_at ?? null} joinedAt={a.joined_at ?? null} />
+                <NoPassStars lastDeductionAt={a.last_deduction_at ?? null} joinedAt={a.joined_at ?? null} slot={slotOf(a.curator_id)} />
                 {(autoRemoved[a.curator_id] ?? []).includes(a.artist_id) && !(pendingRestore[a.curator_id] ?? []).includes(a.artist_id) && (
                   <span
                     className="rounded-full bg-destructive/15 px-1.5 py-0.5 text-[10px] font-medium text-destructive"
@@ -769,6 +769,19 @@ export function OsgArtistsTab({ myUserId }: { myUserId?: string | null } = {}) {
             </button>
           </form>
 
+          {schedules[myUserId] && (
+            <PassScheduleBar
+              kind="osg"
+              id={myUserId}
+              schedule={schedules[myUserId]!}
+              periodDays={7}
+              min={myWeeklyMin}
+              canEdit
+              autoRemoveOn={!!autoStars[myUserId]}
+              onSaved={() => syncAuto(myUserId)}
+            />
+          )}
+
           <CuratorRoomNotice scope="osg" roomKey={myUserId} />
 
           <div className="mt-4 flex gap-2 border-b border-border">
@@ -888,6 +901,19 @@ export function OsgArtistsTab({ myUserId }: { myUserId?: string | null } = {}) {
                 Submit / change a track
               </Link>
             </div>
+
+            {schedules[cid] && (
+              <PassScheduleBar
+                kind="osg"
+                id={cid}
+                schedule={schedules[cid]!}
+                periodDays={7}
+                min={first.weekly_min || DEFAULT_WEEKLY_MIN}
+                canEdit={false}
+                autoRemoveOn={!!autoStars[cid]}
+                onSaved={() => syncAuto(cid)}
+              />
+            )}
 
             <CuratorRoomNotice scope="osg" roomKey={cid} />
 

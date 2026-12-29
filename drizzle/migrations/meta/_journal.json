@@ -386,6 +386,13 @@
       "when": 1797555049827,
       "tag": "0054_web_tracker_playlist_net_points",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798505788770,
+      "tag": "0055_team_pass_schedule",
+      "breakpoints": true
     }
   ]
 }

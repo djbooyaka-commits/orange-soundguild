@@ -506,6 +506,9 @@ export type Database = {
           is_team: boolean
           min_period_days: number
           name: string
+          pass_last_run_at: string
+          pass_slot_utc: number | null
+          pass_utc_offset: number
           platform: string
           room_id: string
           spotify_playlist_id: string
@@ -529,6 +532,9 @@ export type Database = {
           is_team?: boolean
           min_period_days?: number
           name: string
+          pass_last_run_at?: string
+          pass_slot_utc?: number | null
+          pass_utc_offset?: number
           platform?: string
           room_id: string
           spotify_playlist_id: string
@@ -551,6 +557,9 @@ export type Database = {
           is_team?: boolean
           min_period_days?: number
           name?: string
+          pass_last_run_at?: string
+          pass_slot_utc?: number | null
+          pass_utc_offset?: number
           platform?: string
           room_id?: string
           spotify_playlist_id?: string
@@ -906,6 +915,9 @@ export type Database = {
           is_team: boolean
           min_period_days: number
           name: string
+          pass_last_run_at: string
+          pass_slot_utc: number | null
+          pass_utc_offset: number
           spotify_playlist_id: string
           team_weekly_min: number
           track_hold_days: number
@@ -926,6 +938,9 @@ export type Database = {
           is_team?: boolean
           min_period_days?: number
           name: string
+          pass_last_run_at?: string
+          pass_slot_utc?: number | null
+          pass_utc_offset?: number
           spotify_playlist_id: string
           team_weekly_min?: number
           track_hold_days?: number
@@ -945,6 +960,9 @@ export type Database = {
           is_team?: boolean
           min_period_days?: number
           name?: string
+          pass_last_run_at?: string
+          pass_slot_utc?: number | null
+          pass_utc_offset?: number
           spotify_playlist_id?: string
           team_weekly_min?: number
           track_hold_days?: number
@@ -3373,6 +3391,14 @@ export type Database = {
       }
       osg_set_weekly_min: { Args: { _min: number }; Returns: number }
       pair_remote_device: { Args: { p_code: string }; Returns: string }
+      pass_ends_at: {
+        Args: { p_last: string; p_period: number; p_slot: number }
+        Returns: string
+      }
+      pass_slot_start: {
+        Args: { p_at: string; p_period: number; p_slot: number }
+        Returns: string
+      }
       purge_expired_posts: { Args: Record<PropertyKey, never>; Returns: number }
       record_track_play: { Args: { p_track_id: string }; Returns: undefined }
       request_payout: {
@@ -3408,6 +3434,14 @@ export type Database = {
         Returns: {
           paid_amount_cents: number
           paid_user_id: string
+        }[]
+      }
+      run_team_pass_schedule: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          kind: string
+          passed: number
+          room_id: string
         }[]
       }
       save_spotify_helper_rotation: {
@@ -3464,6 +3498,24 @@ export type Database = {
       subscription_renewal_expiration: {
         Args: { _expires_at: string; _paid_at: string }
         Returns: string
+      }
+      team_day_streams: {
+        Args: { p_id: string; p_kind: string; p_since: string }
+        Returns: {
+          day_index: number
+          streams: number
+          user_id: string
+        }[]
+      }
+      team_pass_members: {
+        Args: { p_id: string; p_kind: string }
+        Returns: {
+          joined_at: string
+          last_pass_at: string
+          min_points: number
+          points: number
+          user_id: string
+        }[]
       }
       upsert_osg_artist_follow_link: {
         Args: {

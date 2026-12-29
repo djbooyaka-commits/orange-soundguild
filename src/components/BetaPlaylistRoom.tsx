@@ -51,6 +51,8 @@ import { Button } from "@/components/ui/button";
 
 const DEFAULT_WEEKLY_MIN = 600;
 import { NoPassStars } from "@/components/NoPassStars";
+import { PassScheduleBar } from "@/components/PassScheduleBar";
+import { hasPass, type PassSchedule } from "@/lib/pass-schedule";
 import { PlaylistCuratorNotice } from "@/components/PlaylistCuratorNotice";
 import { PointTimelineButton } from "@/components/PointTimelineButton";
 import { OsgRoomPlayer } from "@/components/OsgRoomPlayer";
@@ -96,6 +98,7 @@ type RoomData = {
     isTeam: boolean;
     periodDays: number;
     autoRemoveStars?: number | null;
+    passSchedule: PassSchedule;
   };
   autoRemovedUserIds?: string[];
   pendingRestoreUserIds?: string[];
@@ -488,9 +491,7 @@ export function BetaPlaylistRoom({ playlistId }: { playlistId: string }) {
   // A pass lasts the full week (7 days). Point removal is clamped server-side
   // to the available balance so a pass never creates a hidden shortfall debt.
   const isRecentlyDeducted = (m: Member) =>
-    !!m.last_deduction_at &&
-    Date.now() - new Date(m.last_deduction_at).getTime() <
-      (data.playlist.periodDays || 7) * 24 * 60 * 60 * 1000;
+    hasPass(m.last_deduction_at, data.playlist.periodDays || 7, data.playlist.passSchedule.slot);
   const toggleTracking = async (force = false) => {
     setChangingTracking(true);
     setTrackingMsg(null);
@@ -688,6 +689,19 @@ export function BetaPlaylistRoom({ playlistId }: { playlistId: string }) {
             />
           )}
         </div>
+
+        {isTeam && (
+          <PassScheduleBar
+            kind="room"
+            id={playlistId}
+            schedule={data.playlist.passSchedule}
+            periodDays={data.playlist.periodDays}
+            min={data.playlist.weeklyMin}
+            canEdit={data.isOwner}
+            autoRemoveOn={!!data.playlist.autoRemoveStars}
+            onSaved={refresh}
+          />
+        )}
 
         {data.trackingStartedAt && (
           <p className="mt-3 text-xs font-medium text-primary">
@@ -1191,6 +1205,7 @@ export function BetaPlaylistRoom({ playlistId }: { playlistId: string }) {
                               lastDeductionAt={m.last_deduction_at}
                               joinedAt={m.joined_at}
                               periodDays={data.playlist.periodDays}
+                              slot={data.playlist.passSchedule.slot}
                             />
                             {data.autoRemovedUserIds?.includes(m.user_id) &&
                               !data.pendingRestoreUserIds?.includes(m.user_id) && (
