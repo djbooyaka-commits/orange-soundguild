@@ -114,3 +114,5 @@
 
 - [x] Helper 1.4.8: whitespace-tolerant playlist labels, reject sidebar/global landmarks and refresh playlist targeting on each bounded retry; Go race checks and Windows packaging passed.
 - [ ] Helper 1.4.8 Windows check: owner must update and test first playback and several switches, including My lucky Bonus hits 24; actual Windows Spotify cannot run in this sandbox.
+
+- [ ] Team pass schedule: changes saved and 20 rule/restoration checks passed; finish independent review and signed-in room/scheduled-run verification before publication. Current work exceeded the daily allowance by 1.6 credits; further paid work awaits owner permission.
