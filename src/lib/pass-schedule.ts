@@ -87,6 +87,16 @@ export function paceStart(slot: number, periodDays: number, now = Date.now()): n
 }
 
 /**
+ * Missed days only count in a week that opened with a points check. After a curator turns the schedule on or
+ * moves it mid-week, counting begins at the next check, so nobody loses tracks for days before the rule applied.
+ */
+export function missedDaysCount(start: number, periodDays: number, lastRunAt: string | null): boolean {
+  if (periodDays === 1) return true;
+  const ran = lastRunAt ? new Date(lastRunAt).getTime() : NaN;
+  return ran >= start && ran < start + DAY;
+}
+
+/**
  * How a member is doing against the daily target this week.
  * `ahead` = enough points saved for the days so far, so a missed day doesn't matter.
  */

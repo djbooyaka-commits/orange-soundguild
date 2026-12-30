@@ -1,4 +1,4 @@
-import { hasPass, paceStart, paceStatus, type PassSchedule } from "../pass-schedule";
+import { hasPass, missedDaysCount, paceStart, paceStatus, type PassSchedule } from "../pass-schedule";
 import { syncAutoRemovals } from "./beta-auto-remove.server";
 
 export type TeamKind = "room" | "team" | "osg";
@@ -13,6 +13,8 @@ type TeamRoom = {
   periodDays: number;
   threshold: number | null;
   schedule: PassSchedule;
+  /** Last shared check, or when the schedule was last changed. */
+  lastRunAt: string | null;
   playlists: TeamPlaylist[];
 };
 
@@ -20,7 +22,7 @@ export async function loadTeamRoom(admin: any, kind: TeamKind, id: string): Prom
   if (kind === "room") {
     const { data: pl } = await admin
       .from("beta_room_playlists")
-      .select("id, room_id, spotify_playlist_id, platform, is_team, min_period_days, auto_remove_stars, pass_slot_utc, pass_utc_offset")
+      .select("id, room_id, spotify_playlist_id, platform, is_team, min_period_days, auto_remove_stars, pass_slot_utc, pass_utc_offset, pass_last_run_at")
       .eq("id", id)
       .maybeSingle();
     if (!pl?.is_team) return null;
@@ -33,6 +35,7 @@ export async function loadTeamRoom(admin: any, kind: TeamKind, id: string): Prom
       periodDays: pl.min_period_days ?? 7,
       threshold: pl.auto_remove_stars ?? null,
       schedule: { slot: pl.pass_slot_utc ?? null, offset: pl.pass_utc_offset },
+      lastRunAt: pl.pass_last_run_at ?? null,
       // Only Spotify playlists can have tracks taken off and put back.
       playlists:
         (pl.platform ?? "spotify") === "spotify" && pl.spotify_playlist_id
@@ -42,7 +45,7 @@ export async function loadTeamRoom(admin: any, kind: TeamKind, id: string): Prom
   }
   let q = admin
     .from("curator_playlists")
-    .select("id, curator_id, spotify_playlist_id, min_period_days, auto_remove_stars, pass_slot_utc, pass_utc_offset")
+    .select("id, curator_id, spotify_playlist_id, min_period_days, auto_remove_stars, pass_slot_utc, pass_utc_offset, pass_last_run_at")
     .order("created_at")
     .order("id");
   q = kind === "osg" ? q.eq("curator_id", id).eq("is_osg", true) : q.eq("id", id);
@@ -56,6 +59,7 @@ export async function loadTeamRoom(admin: any, kind: TeamKind, id: string): Prom
     periodDays: kind === "osg" ? OSG_PERIOD_DAYS : (first.min_period_days ?? 7),
     threshold: rows.find((r: any) => r.auto_remove_stars)?.auto_remove_stars ?? null,
     schedule: { slot: first.pass_slot_utc ?? null, offset: first.pass_utc_offset },
+    lastRunAt: first.pass_last_run_at ?? null,
     playlists: rows
       .filter((r: any) => r.spotify_playlist_id)
       .map((r: any) => ({ id: r.id, spotifyPlaylistId: r.spotify_playlist_id })),
@@ -125,6 +129,7 @@ export async function runTeamAutoRemove(admin: any, room: TeamRoom) {
         m.set(d.day_index, Number(d.streams));
         byUser.set(d.user_id, m);
       }
+      const countMissed = start !== null && missedDaysCount(start, room.periodDays, room.lastRunAt);
       const rows = (members.data ?? []).map((m: any) => {
         const min = Number(m.min_points) || 0;
         const points = Number(m.points) || 0;
@@ -137,14 +142,17 @@ export async function runTeamAutoRemove(admin: any, room: TeamRoom) {
           pace:
             start === null
               ? undefined
-              : paceStatus({
-                  points,
-                  min,
-                  periodDays: room.periodDays,
-                  start,
-                  joinedAt: m.joined_at,
-                  streamsByDay: byUser.get(m.user_id) ?? new Map(),
-                }),
+              : {
+                  ...paceStatus({
+                    points,
+                    min,
+                    periodDays: room.periodDays,
+                    start,
+                    joinedAt: m.joined_at,
+                    streamsByDay: byUser.get(m.user_id) ?? new Map(),
+                  }),
+                  ...(countMissed ? {} : { daysUnder: 0 }),
+                },
         };
       });
       let accessToken: string | null | undefined;

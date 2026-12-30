@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dailyTarget, fromSlot, hasPass, nextCheckAt, noPassStars, paceStatus, toSlot } from "./pass-schedule.ts";
+import { dailyTarget, fromSlot, hasPass, missedDaysCount, nextCheckAt, noPassStars, paceStatus, toSlot } from "./pass-schedule.ts";
 import { removalDecision } from "./api/beta-auto-remove.server.ts";
 
 const SLOT = toSlot(0, 6, 8); // Monday 6:00 AM UTC+8
@@ -58,4 +58,12 @@ test("days before a member joined never count against them", () => {
 
 test("auto-remove off never removes tracks", () => {
   assert.equal(decide(pace(0, [], 80), { threshold: null, passed: false, stars: 7 }), "keep");
+});
+
+test("missed days start counting only after a week opens with a points check", () => {
+  const start = Date.UTC(2026, 11, 27, 22);
+  const at = (h: number) => new Date(start + h * 3600000).toISOString();
+  assert.equal(missedDaysCount(start, 7, at(0.1)), true);
+  assert.equal(missedDaysCount(start, 7, at(27)), false); // schedule set mid-week
+  assert.equal(missedDaysCount(start, 7, at(-100)), false);
 });
