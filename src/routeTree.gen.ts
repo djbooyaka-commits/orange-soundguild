@@ -14,6 +14,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AdsRouteImport } from './routes/ads'
 import { Route as ArtistWelcomeRouteImport } from './routes/artist-welcome'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as ConnectPhoneRouteImport } from './routes/connect-phone'
 import { Route as CuratorRouteImport } from './routes/curator'
 import { Route as CuratorPlaylistsRouteImport } from './routes/curator-playlists'
 import { Route as CuratorPoolRouteImport } from './routes/curator-pool'
@@ -83,6 +84,11 @@ const ArtistWelcomeRoute = ArtistWelcomeRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectPhoneRoute = ConnectPhoneRouteImport.update({
+  id: '/connect-phone',
+  path: '/connect-phone',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CuratorRoute = CuratorRouteImport.update({
@@ -323,6 +329,7 @@ export interface FileRoutesByFullPath {
   '/ads': typeof AdsRoute
   '/artist-welcome': typeof ArtistWelcomeRoute
   '/auth': typeof AuthRoute
+  '/connect-phone': typeof ConnectPhoneRoute
   '/curator': typeof CuratorRouteWithChildren
   '/curator-playlists': typeof CuratorPlaylistsRoute
   '/curator-pool': typeof CuratorPoolRoute
@@ -375,6 +382,7 @@ export interface FileRoutesByTo {
   '/ads': typeof AdsRoute
   '/artist-welcome': typeof ArtistWelcomeRoute
   '/auth': typeof AuthRoute
+  '/connect-phone': typeof ConnectPhoneRoute
   '/curator': typeof CuratorRouteWithChildren
   '/curator-playlists': typeof CuratorPlaylistsRoute
   '/curator-pool': typeof CuratorPoolRoute
@@ -428,6 +436,7 @@ export interface FileRoutesById {
   '/ads': typeof AdsRoute
   '/artist-welcome': typeof ArtistWelcomeRoute
   '/auth': typeof AuthRoute
+  '/connect-phone': typeof ConnectPhoneRoute
   '/curator': typeof CuratorRouteWithChildren
   '/curator-playlists': typeof CuratorPlaylistsRoute
   '/curator-pool': typeof CuratorPoolRoute
@@ -482,6 +491,7 @@ export interface FileRouteTypes {
     | '/ads'
     | '/artist-welcome'
     | '/auth'
+    | '/connect-phone'
     | '/curator'
     | '/curator-playlists'
     | '/curator-pool'
@@ -534,6 +544,7 @@ export interface FileRouteTypes {
     | '/ads'
     | '/artist-welcome'
     | '/auth'
+    | '/connect-phone'
     | '/curator'
     | '/curator-playlists'
     | '/curator-pool'
@@ -586,6 +597,7 @@ export interface FileRouteTypes {
     | '/ads'
     | '/artist-welcome'
     | '/auth'
+    | '/connect-phone'
     | '/curator'
     | '/curator-playlists'
     | '/curator-pool'
@@ -639,6 +651,7 @@ export interface RootRouteChildren {
   AdsRoute: typeof AdsRoute
   ArtistWelcomeRoute: typeof ArtistWelcomeRoute
   AuthRoute: typeof AuthRoute
+  ConnectPhoneRoute: typeof ConnectPhoneRoute
   CuratorRoute: typeof CuratorRouteWithChildren
   CuratorPlaylistsRoute: typeof CuratorPlaylistsRoute
   CuratorPoolRoute: typeof CuratorPoolRoute
@@ -720,6 +733,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect-phone': {
+      id: '/connect-phone'
+      path: '/connect-phone'
+      fullPath: '/connect-phone'
+      preLoaderRoute: typeof ConnectPhoneRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/curator': {
@@ -1057,6 +1077,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdsRoute: AdsRoute,
   ArtistWelcomeRoute: ArtistWelcomeRoute,
   AuthRoute: AuthRoute,
+  ConnectPhoneRoute: ConnectPhoneRoute,
   CuratorRoute: CuratorRouteWithChildren,
   CuratorPlaylistsRoute: CuratorPlaylistsRoute,
   CuratorPoolRoute: CuratorPoolRoute,

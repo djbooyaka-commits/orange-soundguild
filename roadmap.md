@@ -116,3 +116,7 @@
 - [ ] Helper 1.4.8 Windows check: owner must update and test first playback and several switches, including My lucky Bonus hits 24; actual Windows Spotify cannot run in this sandbox.
 
 - [ ] Team pass schedule: review, rolled-back practice run, 21 rule tests and member-room check passed; missed days start counting at the first shared check. After publishing: confirm the hourly check answers 200 and the first Monday run; curator saving a new time not yet tried signed in as the room curator.
+
+- [x] Phone tracker app, first test version (`android-tracker/`): welcome, one-tap Connect through the website, room playlists with points, opens the right music app. Android build and tests passed.
+- [ ] Phone tracker app: owner must publish the site, install the test app on a real phone and try Connect and Open.
+- [ ] Phone tracker app next: song tracking (credit points while listening), then real-phone testing, then Google Play.

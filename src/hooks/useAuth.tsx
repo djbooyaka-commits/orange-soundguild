@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { claimReferral } from "@/lib/api/referrals.functions";
+import { takePendingPhoneConnect } from "@/lib/phone-connect";
 
 type AuthState = {
   user: User | null;
@@ -65,6 +66,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (userRef.current?.id !== next?.id) userRef.current = next;
     return userRef.current;
   }, [session?.user?.id, session]);
+
+  // Every sign-in method ends here (Google returns to the home page), so a member who
+  // came from the phone app is taken back to finish connecting it.
+  useEffect(() => {
+    const next = user && takePendingPhoneConnect();
+    if (next) window.location.replace(next);
+  }, [user]);
 
   return (
     <Ctx.Provider

@@ -4,8 +4,10 @@ import {
   applePlaylistId,
   completeTrackerPlay,
   listTrackerPlaylists,
+  redeemConnectCode,
   requiredListenMs,
   startTrackerPlay,
+  signConnectCode,
   signPlayTicket,
   signTrackerKey,
   ticketState,
@@ -408,4 +410,15 @@ test("a desktop player reports only title and artist: the point goes to the pick
   assert.equal((await completeTrackerPlay(admin, uid, start.ticket, 1_000_000 + 150_000)).credited, 1);
   assert.deepEqual(saved.map((r) => r.playlist_id), ["plB"]);
   assert.equal((await startTrackerPlay(admin, uid, { title: "Only B", artist: "Artist", trackId: null, durationMs: null, playlistIds: [playlist] })).reason, "not_on_playlist");
+});
+
+test("a phone connect code works only for the app that asked, for five minutes", () => {
+  const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+  const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+  const code = signConnectCode(uid, challenge, 1_000);
+  assert.equal(redeemConnectCode(code, verifier, 2_000), uid);
+  assert.equal(redeemConnectCode(code, "x".repeat(43), 2_000), null);
+  assert.equal(redeemConnectCode(code, verifier, 1_000 + 5 * 60_000), null);
+  assert.equal(redeemConnectCode("not-a-code", verifier, 2_000), null);
+  assert.equal(verifyTrackerKey(code, 2_000), null);
 });

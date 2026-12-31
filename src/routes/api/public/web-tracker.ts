@@ -3,11 +3,12 @@ import { z } from "zod";
 
 // Used by the OSG Web Player Tracker browser extension and the Windows Helper's desktop
 // stream tracker. Every call carries a signed
-// member key; it can only report that member's own listening and returns no private data.
+// member key (the phone app first swaps its one-time Connect code for one); it can only report that member's own listening and returns no private data.
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 const Body = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("connect"), code: z.string().min(20).max(600), verifier: z.string().min(43).max(128) }),
   z.object({ action: z.literal("hello"), key: z.string().min(20).max(400) }),
   z.object({
     action: z.literal("start"),
@@ -31,14 +32,16 @@ export const Route = createFileRoute("/api/public/web-tracker")({
         const parsed = Body.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return json({ error: "Bad request" }, 400);
         const tracker = await import("@/lib/api/web-tracker.server");
-        const userId = tracker.verifyTrackerCaller(parsed.data.key);
+        const userId = parsed.data.action === "connect"
+          ? tracker.redeemConnectCode(parsed.data.code, parsed.data.verifier)
+          : tracker.verifyTrackerCaller(parsed.data.key);
         if (!userId) return json({ error: "Tracker is not connected. Press Connect on your room page." }, 401);
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         try {
           const d = parsed.data;
-          if (d.action === "hello") {
+          if (d.action === "hello" || d.action === "connect") {
             const { data: profile } = await supabaseAdmin.from("profiles").select("username").eq("id", userId).maybeSingle();
-            return json({ ok: true, username: profile?.username ?? null });
+            return json({ ok: true, username: profile?.username ?? null, ...(d.action === "connect" ? { key: tracker.signTrackerKey(userId).key } : {}) });
           }
           if (d.action === "start") {
             return json(

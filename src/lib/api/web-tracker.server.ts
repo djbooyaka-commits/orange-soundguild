@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { matchTrack } from "./lastfm.server";
 import { verifyDesktopKey } from "./curator-desktop.server";
 
@@ -81,6 +81,25 @@ export function verifyTrackerKey(key: string, nowMs = Date.now()): string | null
   } catch {
     return null;
   }
+}
+
+const CONNECT_CODE_MS = 5 * 60_000;
+export const CONNECT_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
+
+/** Short code the website hands back to the phone app that opened the Connect page. */
+export function signConnectCode(userId: string, challenge: string, nowMs = Date.now()): string {
+  const payload = `${userId}.${nowMs + CONNECT_CODE_MS}.${challenge}`;
+  return Buffer.from(`${payload}.${sign("phone-connect", payload)}`).toString("base64url");
+}
+
+/** The member id, only for the app holding the secret behind the code's challenge. */
+export function redeemConnectCode(code: string, verifier: string, nowMs = Date.now()): string | null {
+  const parts = Buffer.from(code, "base64url").toString().split(".");
+  if (parts.length !== 4) return null;
+  const [userId, exp, challenge, sig] = parts as [string, string, string, string];
+  if (!sameSig(sig, sign("phone-connect", `${userId}.${exp}.${challenge}`))) return null;
+  if (!(Number(exp) > nowMs)) return null;
+  return sameSig(createHash("sha256").update(verifier).digest("base64url"), challenge) ? userId : null;
 }
 
 /**

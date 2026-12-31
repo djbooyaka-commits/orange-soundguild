@@ -1,0 +1,1 @@
+- Phone stream tracker (android-tracker/) is native Kotlin, separate from android/ (Phone Remote), because tracking needs Android's media-session listener; its committed key signs only the .test app id. It connects via /connect-phone with a challenge-bound 5-minute code swapped for a tracker key, so an intercepted link is useless.
