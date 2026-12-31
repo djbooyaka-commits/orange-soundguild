@@ -11,9 +11,12 @@ android {
         applicationId = "com.orangesoundguild.tracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
         buildConfigField("String", "SERVER_URL", "\"https://orangesoundguild.com\"")
+        // Public address and publishable key, the same ones the website sends to every browser.
+        buildConfigField("String", "BACKEND_URL", "\"https://c--3cb237af-1767-41a7-a404-d1dafa77e2d1-prod.lovable.cloud\"")
+        buildConfigField("String", "BACKEND_KEY", "\"sb_publishable_kKibswP_T-zcaDWXMjcIiw_CG7i9scP\"")
     }
 
     buildFeatures { buildConfig = true }
@@ -61,6 +64,8 @@ android {
 
 dependencies {
     implementation("androidx.core:core:1.16.0")
+    implementation("androidx.media3:media3-exoplayer:1.6.1")
+    implementation("androidx.media3:media3-session:1.6.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
 }

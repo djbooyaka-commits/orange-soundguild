@@ -11,13 +11,8 @@ class PlayResult(val credited: Int, val reason: String, val waitMs: Long)
 class NotConnectedException : IOException("Not connected")
 class ServerException(message: String) : IOException(message)
 
-/** Talks only to the site's tracker address. Call from a background thread. */
+/** Stream tracking: talks only to the site's tracker address. Call from a background thread. */
 object Api {
-    fun finishConnect(code: String, verifier: String): Pair<String, String?> {
-        val o = post(JSONObject().put("action", "connect").put("code", code).put("verifier", verifier))
-        return o.getString("key") to o.optString("username").takeIf { it.isNotEmpty() && !o.isNull("username") }
-    }
-
     fun playlists(key: String): List<RoomPlaylist> =
         parsePlaylists(post(JSONObject().put("action", "playlists").put("key", key).put("youtubeReady", true)))
 

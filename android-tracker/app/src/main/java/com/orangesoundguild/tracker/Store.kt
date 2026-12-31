@@ -11,6 +11,11 @@ class Store(context: Context) {
     /** Kept on disk because Android may close the app while the browser is open. */
     var verifier: String? by Text("verifier")
 
+    var userId: String? by Text("user_id")
+    var accessToken: String? by Text("access_token")
+    var accessUntil: String? by Text("access_until")
+    var refreshToken: String? by Text("refresh_token")
+
     fun disconnect() = prefs.edit().clear().apply()
 
     private inner class Text(private val name: String) {

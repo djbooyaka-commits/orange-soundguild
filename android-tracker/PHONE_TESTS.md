@@ -3,10 +3,18 @@
 These checks require an Android phone, a member account and the actual music apps. They have not been performed by a compile or simulated screen test. Do not invite members to depend on points until they pass.
 
 ## Connect and access
-- Publish the website changes, install Orange Sound Guild 0.2 test, tap Connect my account, sign in, and finish Connect. Confirm the correct username and room balances.
+- Publish the website changes, install Orange Sound Guild 0.3 test, tap Connect my account, sign in, and finish Connect. Confirm the correct username and room balances.
 - Select a playlist, tap Start without music access. Read the disclosure, decline once; no listening should start. Then grant Android Notification access to Orange Sound Guild, return and tap Start.
 - Allow the optional notification permission: tracking ON notification appears, and its Stop tracking button stops reporting.
 - Disconnect removes the local key and stops any listening. Reconnect without typing a code.
+
+## Music, upload and chat (0.3)
+- Discover: covers load, search finds a song and a member, an artist page opens and Back returns.
+- Play a song to its end: it moves to the next song, the play count rises by one, and an Orange Sound Guild room playlist song earns its point. Skipping ahead must not count.
+- Lock the screen and switch apps while a song plays; use the lock-screen controls; unplug headphones (it pauses).
+- Upload an MP3 with a cover from an Artist or Pioneer account; confirm it on the website, then delete it there. A Fan account sees no upload form.
+- Send, receive and delete a message with a friend; add, accept and remove a friend.
+- Disconnect: music stops and the welcome screen returns. A phone still on a 0.2 connection asks to connect again.
 
 ## Each player: Spotify, YouTube, YouTube Music, Tidal, Apple Music
 - Pick a room playlist and play it in its own app. Confirm song, artist, room and playlist names in Orange Sound Guild.

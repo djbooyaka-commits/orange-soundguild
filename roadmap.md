@@ -125,3 +125,8 @@
 - [ ] Orange Sound Guild Google Play: owner developer account, secure upload signing, real screenshots, final Data safety/account deletion declarations and store review remain; unsigned AAB is preparation only.
 - [x] Overdue-team protection now requires current-week listening plus available points; OSG balance shortcut also rejects old points. Regression checks cover all three room types; no live Spotify tracks were changed during verification.
 - [ ] After publishing overdue-team fix: verify the next live room sync/removal against Spotify; no live removal was performed during these checks.
+
+- [x] Orange Sound Guild app 0.3: native Discover, search, artist pages, player, song upload, friends and messages, Profile and Tracker tabs; no ads. Phone tests, connection tests and a live read check passed; safety review's disconnect finding fixed.
+- [ ] Orange Sound Guild app 0.3: owner must publish, install and run PHONE_TESTS.md (locked-screen playback, a real upload, a real message).
+- [ ] Before Google Play: report and block for songs, members and messages (required by Google).
+- [ ] App later: albums and collaborators in upload, sending pictures in chat, room chat (all on the website today).

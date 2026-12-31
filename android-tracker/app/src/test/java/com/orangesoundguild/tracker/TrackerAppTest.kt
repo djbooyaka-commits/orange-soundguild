@@ -35,14 +35,22 @@ class TrackerAppTest {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @org.junit.Before fun resetTracking() { TrackerState.clear(); Store(RuntimeEnvironment.getApplication()).disconnect() }
+    @org.junit.Before fun resetTracking() { System.setProperty("https.proxyHost", "127.0.0.1"); System.setProperty("https.proxyPort", "1"); /* tests never reach the live site */ shadowOf(RuntimeEnvironment.getApplication()).declareComponentUnbindable(android.content.ComponentName(RuntimeEnvironment.getApplication(), MusicService::class.java)); TrackerState.clear(); Site.init(RuntimeEnvironment.getApplication()); Store(RuntimeEnvironment.getApplication()).disconnect() }
+
+    private fun member() = Store(RuntimeEnvironment.getApplication()).apply {
+        key = "test-key"; userId = "me"; username = "tester"; refreshToken = "r"; accessToken = "t"; accessUntil = "${Long.MAX_VALUE}"
+    }
+    private fun set(o: Any, name: String, value: Any?) = o.javaClass.getDeclaredField(name).apply { isAccessible = true }.set(o, value)
+    private fun MainActivity.screen() = MainActivity::class.java.getDeclaredField("current").apply { isAccessible = true }.get(this) as Screen
+    private fun MainActivity.draw(name: String) { screen().hidden(); screen().render(); shadowOf(mainLooper).idle(); save(name) }
+    private fun app(): MainActivity { member(); return Robolectric.buildActivity(MainActivity::class.java).setup().get() }
 
     @Test fun selectBeforeStartAndNoAccessDoesNotStartListening() {
-        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        Store(a).key = "test-key"
+        val a = app()
+        a.openTab("Tracker")
         val list = listOf(RoomPlaylist("1", "My playlist", "My room", 0, "spotify", "https://open.spotify.com/playlist/1"))
-        MainActivity::class.java.getDeclaredField("playlists").apply { isAccessible = true }.set(a, list)
-        MainActivity::class.java.getDeclaredMethod("render").apply { isAccessible = true }.invoke(a)
+        (a.screen() as TrackerScreen).playlists = list
+        a.screen().render()
         a.button("Select").performClick()
         assertEquals("1", TrackerState.picks()["spotify"]!!.id)
         a.button("Start tracking").performClick()
@@ -82,16 +90,70 @@ class TrackerAppTest {
           {"id":"3","name":"Hi-Fi","room":"Night Room","points":12,"platform":"tidal","url":"https://tidal.com/playlist/3"}]}"""))
         assertEquals(listOf("com.spotify.music", "com.google.android.apps.youtube.music", "com.aspiro.tidal"), list.map { MusicApps.forPlaylist(it)!!.packageName })
 
-        Store(RuntimeEnvironment.getApplication()).username = "tester"
-        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        Store(a).key = "k"
-        MainActivity::class.java.getDeclaredField("playlists").apply { isAccessible = true }.set(a, list)
-        MainActivity::class.java.getDeclaredMethod("render").apply { isAccessible = true }.invoke(a)
+        val a = app()
+        a.openTab("Tracker")
+        (a.screen() as TrackerScreen).playlists = list
+        a.screen().render()
         shadowOf(a.mainLooper).idle()
         a.save("home")
         a.button("Open").performClick()
         assertEquals("com.spotify.music", shadowOf(a).nextStartedActivity.`package`)
         a.button("Tidal").performClick()
         assertEquals(1, views(a.window.decorView).filterIsInstance<Button>().count { it.text == "Open" })
+    }
+
+    private fun song(n: Int, title: String, artist: String) = Site.parseSong(JSONObject("""{"id":"$n","user_id":"u$n","title":"$title","genre":"House","audio_url":"a","plays_count":${900 - n * 70},"profiles":{"username":"$artist"}}"""), if (n == 2) listOf("Kaya", "kaya") else emptyList())
+
+    @Test fun songsCreditEveryArtistOnce() = assertEquals("Lena & Kaya", song(2, "x", "Lena").artist)
+
+    @Test fun uploadNamesAreSafe() {
+        assertEquals("My_song__1_.mp3", Site.safeName("My song (1).mp3"))
+        assertEquals("audio-file.mp3", Site.safeName("音楽"))
+    }
+
+    /** Only songs heard from start to end count, the same as on the website. */
+    @Test fun onlyFullPlaysCount() {
+        val p = PlayCounter()
+        p.begin(0); assertTrue(p.finish()); assertFalse("counted twice", p.finish())
+        p.begin(0); p.moved(30_000, 170_000); assertFalse("skipped ahead", p.finish())
+        p.begin(0); p.moved(60_000, 20_000); p.moved(40_000, 60_000); assertTrue("went back only", p.finish())
+        p.begin(90_000); assertFalse("started late", p.finish())
+        p.begin(0); p.moved(30_000, 170_000); assertTrue("starting over is a new play", p.moved(171_000, 0)); assertTrue(p.finish())
+        assertTrue("replay after the end", p.moved(180_000, 0)); assertTrue(p.finish())
+    }
+
+    @Test fun anOlderConnectionIsAskedToConnectAgain() {
+        Store(RuntimeEnvironment.getApplication()).key = "from-0.2"
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        assertTrue(a.button("Connect my account").isEnabled)
+    }
+
+    @Test fun screensDrawAndBackReturns() {
+        val a = app()
+        val songs = listOf(song(1, "Midnight Drive", "Lena"), song(2, "Orange Skies", "Lena"), song(3, "A very long song title that has to be cut short", "The Night Shift Collective"))
+        val home = Class.forName("com.orangesoundguild.tracker.DiscoverScreen\$Home").declaredConstructors[0].apply { isAccessible = true }.newInstance(songs, songs)
+        a.screen().hidden(); set(a.screen(), "home", home); a.draw("discover")
+        val discover = a.screen()
+        val m = Member("u1", "Lena", null, "Late night house from Manila.", "artist")
+        a.openScreen(ArtistScreen(a, "u1"))
+        set(a.screen(), "info", Class.forName("com.orangesoundguild.tracker.ArtistScreen\$Info").declaredConstructors[0].apply { isAccessible = true }.newInstance(m, songs, null))
+        a.draw("artist")
+        assertTrue(a.button("Add friend").isEnabled)
+        a.goBack()
+        assertSame(discover, a.screen())
+        a.openTab("Chat")
+        fun msg(id: String, from: String, body: String) = Message(id, from, if (from == "me") "u1" else "me", body, null, java.time.OffsetDateTime.now().toString(), true)
+        set(a.screen(), "friends", listOf(Friend("l1", m, "accepted", true, msg("9", "u1", "Loved the new track!"), 2), Friend("l2", Member("u5", "Marco", null, null, "fan"), "pending", false, null, 0)))
+        a.draw("chat")
+        a.openScreen(ThreadScreen(a, m, "l1"))
+        set(a.screen(), "messages", listOf(msg("1", "u1", "Hey! Loved the new track. Are you putting it in the room this week?"), msg("2", "me", "Yes, Monday."), msg("3", "me", "I'll send you the link")))
+        a.draw("thread")
+        a.openTab("Upload")
+        set(a.screen(), "account", "fan"); a.draw("upload-fan")
+        assertTrue(views(a.window.decorView).filterIsInstance<Button>().none { it.text == "Publish" })
+        set(a.screen(), "account", "artist"); a.draw("upload")
+        a.button("Publish").performClick()
+        assertEquals("Choose an audio file", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        a.openScreen(PlayerScreen(a)); a.draw("player")
     }
 }

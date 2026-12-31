@@ -7,4 +7,6 @@
     <color name="text_soft">#A8ACB5</color>
     <color name="orange">#FF8A3D</color>
     <color name="on_orange">#1B0F05</color>
+    <color name="raised">#242831</color>
+    <color name="mine">#4A2A14</color>
 </resources>

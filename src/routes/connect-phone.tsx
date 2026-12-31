@@ -17,7 +17,7 @@ export const Route = createFileRoute("/connect-phone")({
       { name: "description", content: "Link the Orange Sound Guild Android app to your account." },
       { name: "robots", content: "noindex" },
       { property: "og:title", content: "Connect your phone — Orange Sound Guild" },
-      { property: "og:description", content: "Connect the Orange Sound Guild Android app for room playlists and stream tracking." },
+      { property: "og:description", content: "Music, artist pages, uploads, messages and stream tracking in the Orange Sound Guild Android app." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -63,7 +63,7 @@ function ConnectPhonePage() {
             <Button asChild size="lg" className="mt-6 w-full">
               <a href="/downloads/orange-sound-guild-test.apk" download>Download Orange Sound Guild (Android test)</a>
             </Button>
-            <p className="mt-3 text-sm text-muted-foreground">Version 0.2 test · Android 8 or newer. This is a test install, not a Google Play release. Real-phone playback checks are still needed before members rely on points.</p>
+            <p className="mt-3 text-sm text-muted-foreground">Version 0.3 test · Android 8 or newer. This is a test install, not a Google Play release. Real-phone playback checks are still needed before members rely on points.</p>
           </>
         ) : loading ? (
           <Loader2 aria-label="Loading account" className="mt-6 h-6 w-6 animate-spin text-muted-foreground" />
@@ -83,7 +83,7 @@ function ConnectPhonePage() {
         ) : (
           <>
             <p className="mt-3 text-muted-foreground">
-              The app will be able to see your room playlists and points and count your listening. It cannot see your password or change your account.
+              This signs you in on the app. It can play music, publish tracks you upload, read and send your messages, and count your listening. Only continue if you just tapped Connect in the app. It never sees your password.
             </p>
             <p className="mt-4 truncate text-sm">Signed in as <strong>{user.email}</strong></p>
             <Button size="lg" className="mt-4 w-full" onClick={() => void connect()} disabled={busy}>

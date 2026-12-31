@@ -1,13 +1,15 @@
 # Orange Sound Guild: Google Play preparation
 
 ## Status
-This is release preparation, not a store submission or approval. The test app is 0.2, version code 2. The production application ID remains `com.orangesoundguild.tracker`; the test ID has `.test`. Stream tracking is a function, not the app name. Phone Remote is separate.
+This is release preparation, not a store submission or approval. The test app is 0.3, version code 3. The production application ID remains `com.orangesoundguild.tracker`; the test ID has `.test`. Stream tracking is a function, not the app name. Phone Remote is separate.
 
 ## Listing draft
 - App name: Orange Sound Guild
-- Short description: Your music room playlists, listening points and stream tracking in one app.
+- Short description: Play music, meet artists, upload, chat and track your room points.
 - Full description:
   Orange Sound Guild brings your music room playlists and points to your Android phone. Connect your existing Orange Sound Guild account, see your room playlists and open them in their matching music apps.
+
+  Play songs from independent artists, open their pages, publish your own music from an Artist or Pioneer account and message friends.
 
   Stream tracking is optional. Choose the playlist you are actually playing, allow Android music access and turn tracking on. The app checks supported Spotify, YouTube/YouTube Music, Tidal and Apple Music playback against your room's songs. You can see the song, selected room, playlist and listening progress. Only confirmed qualifying plays earn points; room rules and playback availability apply.
 
@@ -25,6 +27,9 @@ This is release preparation, not a store submission or approval. The test app is
 - Local credential: private app preferences, excluded from backup, removed on disconnect; not logged. Playback progress, selections and tickets are in memory only.
 - No microphone, audio recording, contacts, location, message notification contents, advertising identifier or analytics SDK in this native app. Website data practices are documented separately; do not claim the entire website collects nothing.
 - Confirm room-visible listening history and deletion/retention details against the privacy policy. Do not automatically declare "no data collected" or blanket "no sharing".
+
+- Since 0.3 the app also handles email-linked account session, messages, friends, uploaded audio and pictures, and play history. Declare these. It contains no ads.
+- Members can publish songs and send messages, so Google's user-generated content policy applies: an in-app way to report songs and members and to block a member is required and NOT built yet.
 
 ## Build and signing
 - GitHub Actions builds the named test APK and an UNSIGNED production AAB as a private workflow artifact. The unsigned AAB is not ready to upload and cannot update the test app.
