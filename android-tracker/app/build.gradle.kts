@@ -11,8 +11,8 @@ android {
         applicationId = "com.orangesoundguild.tracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
         buildConfigField("String", "SERVER_URL", "\"https://orangesoundguild.com\"")
     }
 
@@ -29,12 +29,26 @@ android {
         }
     }
 
+    // Production upload signing is opt-in and never falls back to the committed test key.
+    val uploadStore = System.getenv("OSG_UPLOAD_STORE")
+    if (!uploadStore.isNullOrBlank()) {
+        signingConfigs.create("upload") {
+            storeFile = file(uploadStore)
+            storePassword = System.getenv("OSG_UPLOAD_STORE_PASSWORD") ?: error("Upload store password missing")
+            keyAlias = System.getenv("OSG_UPLOAD_KEY_ALIAS") ?: error("Upload alias missing")
+            keyPassword = System.getenv("OSG_UPLOAD_KEY_PASSWORD") ?: error("Upload key password missing")
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
         }
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            if (!uploadStore.isNullOrBlank()) signingConfig = signingConfigs.getByName("upload")
+        }
     }
 
     compileOptions {

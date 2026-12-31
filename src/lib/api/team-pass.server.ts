@@ -1,4 +1,4 @@
-import { hasPass, missedDaysCount, paceStart, paceStatus, type PassSchedule } from "../pass-schedule";
+import { teamMemberHasPass, missedDaysCount, paceStart, paceStatus, type PassSchedule } from "../pass-schedule";
 import { syncAutoRemovals } from "./beta-auto-remove.server";
 
 export type TeamKind = "room" | "team" | "osg";
@@ -116,11 +116,13 @@ export async function runTeamAutoRemove(admin: any, room: TeamRoom) {
     if (room.threshold || existing?.length) {
       const { slot } = room.schedule;
       const start = slot === null ? null : paceStart(slot, room.periodDays);
+      // Even with scheduling off, OSG's minimum-balance shortcut requires recent listening.
+      const streamStart = start ?? (room.kind === "osg" ? Date.now() - room.periodDays * 86_400_000 : null);
       const [members, days] = await Promise.all([
         admin.rpc("team_pass_members", { p_kind: room.kind, p_id: room.id }),
-        start === null
+        streamStart === null
           ? { data: [], error: null }
-          : admin.rpc("team_day_streams", { p_kind: room.kind, p_id: room.id, p_since: new Date(start).toISOString() }),
+          : admin.rpc("team_day_streams", { p_kind: room.kind, p_id: room.id, p_since: new Date(streamStart).toISOString() }),
       ]);
       if (members.error || days.error) throw members.error ?? days.error;
       const byUser = new Map<string, Map<number, number>>();
@@ -137,8 +139,10 @@ export async function runTeamAutoRemove(admin: any, room: TeamRoom) {
           user_id: m.user_id as string,
           joined_at: m.joined_at as string | null,
           last_deduction_at: m.last_pass_at as string | null,
-          passed:
-            hasPass(m.last_pass_at, room.periodDays, slot) || (room.kind === "osg" && points >= min),
+          passed: teamMemberHasPass({
+            kind: room.kind, lastPassAt: m.last_pass_at, periodDays: room.periodDays, slot, points, min,
+            recentStreams: Array.from((byUser.get(m.user_id) ?? new Map<number, number>()).values()).reduce((sum, n) => sum + n, 0),
+          }),
           pace:
             start === null
               ? undefined

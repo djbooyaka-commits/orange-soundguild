@@ -57,6 +57,21 @@ export function hasPass(
   return !!lastPassAt && now < passEndsAt(lastPassAt, periodDays, slot);
 }
 
+/** The OSG balance shortcut needs fresh listening too; an old wallet is not a renewed pass. */
+export function teamMemberHasPass(m: {
+  kind: "room" | "team" | "osg";
+  lastPassAt: string | null;
+  periodDays: number;
+  slot: number | null;
+  points: number;
+  min: number;
+  recentStreams: number;
+  now?: number;
+}): boolean {
+  return hasPass(m.lastPassAt, m.periodDays, m.slot, m.now ?? Date.now()) ||
+    (m.kind === "osg" && m.min > 0 && m.points >= m.min && m.recentStreams >= m.min);
+}
+
 /** Red stars: days (1–7) a member has gone without a pass. */
 export function noPassStars(
   lastPassAt: string | null,
@@ -98,7 +113,7 @@ export function missedDaysCount(start: number, periodDays: number, lastRunAt: st
 
 /**
  * How a member is doing against the daily target this week.
- * `ahead` = enough points saved for the days so far, so a missed day doesn't matter.
+ * `ahead` requires enough current-week streams AND available points; stale balances never shelter overdue passes.
  */
 export function paceStatus(m: {
   points: number;
@@ -119,5 +134,8 @@ export function paceStatus(m: {
   let daysUnder = 0;
   for (let d = first; d < closed; d++) if ((m.streamsByDay.get(d) ?? 0) < target) daysUnder++;
   const days = Math.min(paceDays(m.periodDays), Math.max(1, closed - first));
-  return { ahead: m.points >= target * days, daysUnder };
+  const earnedThisWeek = Array.from(m.streamsByDay.entries())
+    .filter(([day]) => day >= 0)
+    .reduce((sum, [, streams]) => sum + streams, 0);
+  return { ahead: Math.min(m.points, earnedThisWeek) >= target * days, daysUnder };
 }

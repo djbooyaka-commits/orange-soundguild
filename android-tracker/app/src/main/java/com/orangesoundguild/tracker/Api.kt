@@ -6,6 +6,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class RoomPlaylist(val id: String, val name: String, val room: String, val points: Int, val platform: String, val url: String)
+class PlayStart(val matched: Boolean, val ticket: String?, val requiredMs: Long)
+class PlayResult(val credited: Int, val reason: String, val waitMs: Long)
 class NotConnectedException : IOException("Not connected")
 class ServerException(message: String) : IOException(message)
 
@@ -24,6 +26,18 @@ object Api {
         return (0 until list.length()).map { list.getJSONObject(it) }.map {
             RoomPlaylist(it.getString("id"), it.getString("name"), it.optString("room"), it.optInt("points"), it.getString("platform"), it.getString("url"))
         }
+    }
+
+    fun start(key: String, p: RoomPlaylist, title: String, artist: String, duration: Long): PlayStart {
+        val o = post(JSONObject().put("action", "start").put("key", key).put("platform", p.platform)
+            .put("title", title.take(300)).put("artist", artist.take(300)).put("durationMs", duration)
+            .put("playlistIds", org.json.JSONArray().put(p.id)))
+        return PlayStart(o.optBoolean("matched"), o.optString("ticket").takeIf { it.isNotEmpty() }, o.optLong("requiredMs"))
+    }
+
+    fun complete(key: String, ticket: String): PlayResult {
+        val o = post(JSONObject().put("action", "complete").put("key", key).put("ticket", ticket))
+        return PlayResult(o.optInt("credited"), if (o.isNull("reason") && o.optInt("credited") == 0) "already_counted" else o.optString("reason"), o.optLong("waitMs"))
     }
 
     private fun post(body: JSONObject): JSONObject {

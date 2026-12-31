@@ -35,6 +35,24 @@ class TrackerAppTest {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    @org.junit.Before fun resetTracking() { TrackerState.clear(); Store(RuntimeEnvironment.getApplication()).disconnect() }
+
+    @Test fun selectBeforeStartAndNoAccessDoesNotStartListening() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        Store(a).key = "test-key"
+        val list = listOf(RoomPlaylist("1", "My playlist", "My room", 0, "spotify", "https://open.spotify.com/playlist/1"))
+        MainActivity::class.java.getDeclaredField("playlists").apply { isAccessible = true }.set(a, list)
+        MainActivity::class.java.getDeclaredMethod("render").apply { isAccessible = true }.invoke(a)
+        a.button("Select").performClick()
+        assertEquals("1", TrackerState.picks()["spotify"]!!.id)
+        a.button("Start tracking").performClick()
+        assertFalse(TrackerState.enabled)
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull(dialog)
+        assertTrue(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().isShowing)
+        a.save("music-access")
+    }
+
     // Same published example the website's test uses, so both sides must agree.
     @Test fun challengeMatchesTheWebsite() =
         assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", Connect.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"))

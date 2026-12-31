@@ -23,10 +23,10 @@ function PrivacyPage() {
       <main className="mx-auto max-w-3xl px-4 py-12 pb-32 sm:px-6">
         <header className="border-b border-border pb-6">
           <h1 className="text-4xl font-bold tracking-tight">Privacy Policy</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Last updated: December 28, 2026</p>
+          <p className="mt-2 text-sm text-muted-foreground">Last updated: December 31, 2026</p>
         </header>
         <div className="mt-8 space-y-8 text-sm leading-relaxed text-muted-foreground [&_h2]:mb-3 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-foreground [&_p]:mb-3 [&_a]:text-primary [&_a]:underline">
-          <p>Orange Sound Guild uses information to provide music discovery, member accounts, playlist rooms, listening points and payments. This policy covers the website and its existing listening tools. The planned standalone Android Stream Tracker is not released yet; its permissions and data practices will be documented before release.</p>
+          <p>Orange Sound Guild uses information to provide music discovery, member accounts, playlist rooms, listening points and payments. This policy covers the website and its existing listening tools. It also covers the Orange Sound Guild Android test app, where stream tracking is an optional function.</p>
           <section>
             <h2>Information we use</h2>
             <p>Account information includes your email, profile name, avatar, account type and membership details. Content you provide may include music uploads, descriptions, comments, messages, submissions and playlist links.</p>
@@ -37,6 +37,13 @@ function PrivacyPage() {
             <h2>Listening tools and your choices</h2>
             <p>The browser tracker and Windows Helper report playback information for the music services you choose to track. Start tracking only when you want listening recorded, and use the tool’s Stop control to stop reporting. Last.fm connections are another way to obtain listening records; not every tracker requires Last.fm.</p>
             <p>Stopping a tracker does not erase plays already credited. Points remain subject to the selected room’s membership, playlist and listening requirements. We do not promise that every song heard will earn a point.</p>
+          </section>
+          <section>
+            <h2>Orange Sound Guild Android app</h2>
+            <p>After you choose a room playlist and turn Stream tracking on, the app reads the current song title, artist, duration and playback position from supported Android music sessions. Android calls the permission Notification access. The app does not read or send message notification contents, record audio, use the microphone or control playback.</p>
+            <p>While tracking is on, including when the screen is locked, song details and the selected playlist are sent to Orange Sound Guild to check song membership and listening time. Confirmed listening records are associated with your member account and room. Pauses, muted music, seeks and unreadable playback do not qualify. Plays during a connection failure are not guaranteed to count.</p>
+            <p>The app keeps its connection credential privately on your phone, excludes it from Android backup and removes it when you disconnect. Playlist selections and in-progress listening are kept only in memory. Tracking starts off when the app process restarts. Use Stop tracking to stop reporting, Disconnect this phone to remove the local connection, or revoke Notification access in Android settings. A request already accepted by the site may still finish after you stop.</p>
+            <p>The Android test app has no advertising or analytics SDK. Turning tracking off or uninstalling does not delete existing account or credited listening records. Use the privacy-request contact below to request deletion. Phone Remote is a separate app and is not part of this mobile app.</p>
           </section>
           <section>
             <h2>Storage, sharing and connected services</h2>

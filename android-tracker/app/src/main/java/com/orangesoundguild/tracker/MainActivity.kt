@@ -1,5 +1,13 @@
 package com.orangesoundguild.tracker
 
+import android.Manifest
+import android.content.ComponentName
+import android.provider.Settings
+import android.os.Handler
+import android.os.Looper
+import android.os.Build
+import android.service.notification.NotificationListenerService
+import androidx.core.app.NotificationManagerCompat
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
@@ -33,12 +41,18 @@ class MainActivity : Activity() {
     private var filter: String? = null
     private var problem: String? = null
     private var busy = false
+    private var trackingText: TextView? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val refreshTracking = object : Runnable {
+        override fun run() { if (store.key == null && trackingText != null) render() else trackingText?.text = trackingStatus(); handler.postDelayed(this, 1_000) }
+    }
     /** Ignores answers that arrive after the member disconnected or started over. */
     private var request = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
+        if (intent?.getBooleanExtra("stop_tracking", false) == true) TrackerState.stop()
         filter = savedInstanceState?.getString("filter")
         page = column()
         val scroll = ScrollView(this).apply {
@@ -59,13 +73,22 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        finishConnect(intent)
+        if (intent.getBooleanExtra("stop_tracking", false)) { TrackerState.stop(); render() } else finishConnect(intent)
     }
 
     override fun onStart() {
         super.onStart()
         if (store.key != null && !busy) loadPlaylists()
     }
+
+    override fun onResume() {
+        super.onResume()
+        if (TrackerState.enabled && !musicAccess()) TrackerState.stop()
+        render()
+        handler.removeCallbacks(refreshTracking); handler.post(refreshTracking)
+    }
+
+    override fun onPause() { handler.removeCallbacks(refreshTracking); super.onPause() }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -119,6 +142,7 @@ class MainActivity : Activity() {
                 busy = false
                 result.onSuccess(done).onFailure { e ->
                     if (e is NotConnectedException) {
+                        TrackerState.clear()
                         store.disconnect()
                         playlists = null
                         problem = "That connection has expired. Tap Connect to link this phone again."
@@ -140,6 +164,8 @@ class MainActivity : Activity() {
             .setPositiveButton("Disconnect") { _, _ ->
                 request++
                 busy = false
+                TrackerState.clear()
+                getSystemService(android.app.NotificationManager::class.java).cancel(700)
                 store.disconnect()
                 playlists = null
                 filter = null
@@ -169,6 +195,7 @@ class MainActivity : Activity() {
 
     private fun render() {
         page.removeAllViews()
+        trackingText = null
         if (store.key == null) welcome() else home()
     }
 
@@ -192,12 +219,25 @@ class MainActivity : Activity() {
         page.setPadding(dp(20), dp(20), dp(20), dp(32))
         page.addView(row().apply {
             addView(column().apply {
-                addView(text("Your playlists", 28f, R.color.text, bold = true).apply { ViewCompat.setAccessibilityHeading(this, true) })
+                addView(text("Orange Sound Guild", 28f, R.color.text, bold = true).apply { ViewCompat.setAccessibilityHeading(this, true) })
                 store.username?.let { addView(text("Connected as @$it", 14f, R.color.text_soft)) }
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(quiet("Refresh") { loadPlaylists() }.apply { isEnabled = !busy })
         })
-        page.addView(notice("Points tracking is not in this test version yet. Playing songs from here does not add points."), gap(16))
+        page.addView(text("Stream tracking", 20f, R.color.text, bold = true), gap(20))
+        trackingText = notice(trackingStatus())
+        page.addView(trackingText, gap(10))
+        page.addView(row().apply {
+            addView(primary(if (TrackerState.enabled) "Stop tracking" else "Start tracking") {
+                if (TrackerState.enabled) {
+                    TrackerState.stop()
+                    getSystemService(android.app.NotificationManager::class.java).cancel(700)
+                    render()
+                } else startTracking()
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }, gap(12))
+        page.addView(quiet("Music access & privacy") { explainAccess() }, gap(6))
+        page.addView(text("Your playlists", 22f, R.color.text, bold = true), gap(22))
         problem?.let { page.addView(notice(it), gap(12)) }
 
         val all = playlists
@@ -239,9 +279,47 @@ class MainActivity : Activity() {
             addView(text(listOf(p.room, app?.label.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "), 13f, R.color.text_soft), gap(2))
             addView(text("${p.points} pts", 15f, R.color.orange, bold = true), gap(6))
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(12) })
-        addView(button("Open", R.color.orange, R.color.on_orange) { open(Uri.parse(p.url), app) }.apply {
-            contentDescription = "Open ${p.name} in ${app?.label ?: "browser"}"
-        }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)))
+        addView(column().apply {
+            addView(button("Open", R.color.orange, R.color.on_orange) { open(Uri.parse(p.url), app) }.apply {
+                contentDescription = "Open ${p.name} in ${app?.label ?: "browser"}"
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
+            addView(quiet(if (TrackerState.picks()[p.platform]?.id == p.id) "Selected" else "Select") {
+                TrackerState.choose(p); render()
+            }.apply { contentDescription = "Select ${p.name} for stream tracking" }, gap(4, MATCH_PARENT))
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+    }
+
+    private fun musicAccess() = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+
+    private fun trackingStatus(): String {
+        val picks = TrackerState.picks().values
+        if (picks.isEmpty()) return "Select the playlist you are actually playing, then tap Start tracking. One playlist per music service."
+        if (!TrackerState.enabled) return "Tracking OFF.\n" + picks.joinToString("\n") { "${it.name} · ${it.room}" } + "\nOpening a playlist alone does not earn points."
+        if (!TrackerState.connected) return "Connecting to Android music access… If this stays here, stop tracking and reopen Music access."
+        return TrackerState.messages().values.joinToString("\n\n").ifEmpty { "Tracking ON — waiting for music in your selected playlists." }
+    }
+
+    private fun startTracking() {
+        if (TrackerState.picks().isEmpty()) { Toast.makeText(this, "Select a room playlist first", Toast.LENGTH_LONG).show(); return }
+        if (!musicAccess()) { explainAccess(); return }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
+        }
+        TrackerState.start()
+        if (!TrackerState.connected) NotificationListenerService.requestRebind(ComponentName(this, PlaybackListener::class.java))
+        render()
+    }
+
+    private fun explainAccess() {
+        AlertDialog.Builder(this)
+            .setTitle("Allow music access?")
+            .setMessage("Android calls this Notification access. Orange Sound Guild uses it to read the current song, artist, length and playback position from Spotify, YouTube/YouTube Music, Tidal and Apple Music while Stream tracking is ON, including when the screen is locked. It sends song details, the selected playlist and qualifying plays to Orange Sound Guild to check points. It does not read or send message notifications, record audio or control your player.\n\nChoose the playlist you are actually playing. Pauses, muted music, seeks and unreadable songs do not count. Turn access off in Android settings any time. Tracking starts OFF after a phone/app process restart.")
+            .setNegativeButton("Not now", null)
+            .setNeutralButton("Privacy policy") { _, _ -> open(Uri.parse("${BuildConfig.SERVER_URL}/privacy"), null) }
+            .setPositiveButton("Open Android settings") { _, _ ->
+                try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                catch (_: ActivityNotFoundException) { Toast.makeText(this, "Open Android Settings, then Notification access", Toast.LENGTH_LONG).show() }
+            }.show()
     }
 
     // ---- Small view helpers ----

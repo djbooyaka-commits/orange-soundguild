@@ -1,1 +1,4 @@
 - Phone stream tracker (android-tracker/) is native Kotlin, separate from android/ (Phone Remote), because tracking needs Android's media-session listener; its committed key signs only the .test app id. It connects via /connect-phone with a challenge-bound 5-minute code swapped for a tracker key, so an intercepted link is useless.
+
+- Playback uses Android notification-listener-authorized media sessions only, bounded normal-speed position movement and the shared signed tracker endpoint; it never reads notification contents or sends player keys. Tracking and in-flight tickets stay process-local and default OFF on restart, because stale playback must not mint points.
+- The production upload key is private and optional in the secure release environment, never the committed test key; unsigned production bundles are preparation artifacts, not store-ready releases.

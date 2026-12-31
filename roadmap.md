@@ -119,4 +119,9 @@
 
 - [x] Phone tracker app, first test version (`android-tracker/`): welcome, one-tap Connect through the website, room playlists with points, opens the right music app. Android build and tests passed.
 - [ ] Phone tracker app: owner must publish the site, install the test app on a real phone and try Connect and Open.
-- [ ] Phone tracker app next: song tracking (credit points while listening), then real-phone testing, then Google Play.
+- [x] Orange Sound Guild 0.2: bounded Android media-session tracker, per-service selections, start/stop and disclosure; Android compile/signature, 13 Android tests, 64 points/removal tests and signed-in connect/download checks passed; review found 0 critical/high issues.
+- [x] Orange Sound Guild 0.2: named test APK on /connect-phone, matching GitHub workflow, unsigned production AAB and Google Play/privacy checklist prepared.
+- [ ] Orange Sound Guild 0.2: publish, install and complete PHONE_TESTS.md on an actual Android phone (all music players, locked screen, pause/seek/offline/ads); hardware playback cannot be checked here.
+- [ ] Orange Sound Guild Google Play: owner developer account, secure upload signing, real screenshots, final Data safety/account deletion declarations and store review remain; unsigned AAB is preparation only.
+- [x] Overdue-team protection now requires current-week listening plus available points; OSG balance shortcut also rejects old points. Regression checks cover all three room types; no live Spotify tracks were changed during verification.
+- [ ] After publishing overdue-team fix: verify the next live room sync/removal against Spotify; no live removal was performed during these checks.

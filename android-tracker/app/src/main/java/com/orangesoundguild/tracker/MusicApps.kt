@@ -16,5 +16,7 @@ object MusicApps {
         if (p.platform == "youtube" && p.url.startsWith("https://music.youtube.com/")) apps.first { it.label == "YouTube Music" }
         else apps.firstOrNull { it.platform == p.platform }
 
+    fun platformForPackage(packageName: String) = apps.firstOrNull { it.packageName == packageName }?.platform
+
     fun label(platform: String) = apps.firstOrNull { it.platform == platform }?.label ?: "Music"
 }

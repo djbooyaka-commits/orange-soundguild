@@ -1,4 +1,4 @@
-name: Build Tracker test app
+name: Build Orange Sound Guild Android app
 
 on:
   push:
@@ -28,12 +28,17 @@ jobs:
           gradle-version: "8.11.1"
       - name: Test and build
         run: |
-          gradle testDebugUnitTest assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk osg-tracker-test.apk
+          gradle testDebugUnitTest assembleDebug bundleRelease --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk orange-sound-guild-test.apk
+      - name: Keep Google Play preparation bundle (unsigned)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Orange-Sound-Guild-unsigned-bundle
+          path: android-tracker/app/build/outputs/bundle/release/app-release.aab
       - name: Publish test release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: osg-tracker-test
-          name: OSG Tracker (test)
+          name: Orange Sound Guild (test)
           prerelease: true
-          files: android-tracker/osg-tracker-test.apk
+          files: android-tracker/orange-sound-guild-test.apk

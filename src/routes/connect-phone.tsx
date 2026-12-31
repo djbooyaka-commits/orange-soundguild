@@ -16,6 +16,10 @@ export const Route = createFileRoute("/connect-phone")({
       { title: "Connect your phone — Orange Sound Guild" },
       { name: "description", content: "Link the Orange Sound Guild Android app to your account." },
       { name: "robots", content: "noindex" },
+      { property: "og:title", content: "Connect your phone — Orange Sound Guild" },
+      { property: "og:description", content: "Connect the Orange Sound Guild Android app for room playlists and stream tracking." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: ConnectPhonePage,
@@ -52,9 +56,15 @@ function ConnectPhonePage() {
         <Smartphone className="h-9 w-9 text-primary" aria-hidden />
         <h1 className="mt-4 text-3xl font-bold">Connect your phone</h1>
         {!valid ? (
-          <p className="mt-3 text-muted-foreground">
-            Open the Orange Sound Guild app on your Android phone and tap <strong>Connect my account</strong>. It brings you back here.
-          </p>
+          <>
+            <p className="mt-3 text-muted-foreground">
+              Open the Orange Sound Guild app on your Android phone and tap <strong>Connect my account</strong>. It brings you back here.
+            </p>
+            <Button asChild size="lg" className="mt-6 w-full">
+              <a href="/downloads/orange-sound-guild-test.apk" download>Download Orange Sound Guild (Android test)</a>
+            </Button>
+            <p className="mt-3 text-sm text-muted-foreground">Version 0.2 test · Android 8 or newer. This is a test install, not a Google Play release. Real-phone playback checks are still needed before members rely on points.</p>
+          </>
         ) : loading ? (
           <Loader2 aria-label="Loading account" className="mt-6 h-6 w-6 animate-spin text-muted-foreground" />
         ) : !user ? (

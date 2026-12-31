@@ -4,7 +4,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /**
  * What should happen to a member's tracks. With a room schedule (`pace` set), being ahead in points
- * always keeps tracks on, and 2 days under the daily target takes them off even during a pass.
+ * keeps tracks on only when supported by current-week listening, and 2 days under the daily target takes them off even during a pass.
  */
 export function removalDecision(m: {
   isRemoved: boolean;

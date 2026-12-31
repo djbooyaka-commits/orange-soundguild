@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dailyTarget, fromSlot, hasPass, missedDaysCount, nextCheckAt, noPassStars, paceStatus, toSlot } from "./pass-schedule.ts";
+import { dailyTarget, fromSlot, hasPass, missedDaysCount, nextCheckAt, noPassStars, paceStatus, teamMemberHasPass, toSlot } from "./pass-schedule.ts";
 import { removalDecision } from "./api/beta-auto-remove.server.ts";
 
 const SLOT = toSlot(0, 6, 8); // Monday 6:00 AM UTC+8
@@ -42,14 +42,14 @@ test("2 days under the daily minimum removes tracks, 1 day does not", () => {
 });
 
 test("a member ahead in points is safe on missed days and past the star limit", () => {
-  const p = pace(180, [], 50);
+  const p = pace(180, [[2, 180]], 50);
   assert.equal(p.daysUnder, 2);
   assert.equal(decide(p, { passed: false, stars: 7 }), "keep");
 });
 
 test("tracks return once the member catches up, not before", () => {
   assert.equal(decide(pace(179, [], 50), { isRemoved: true }), "keep");
-  assert.equal(decide(pace(180, [], 50), { isRemoved: true }), "restore");
+  assert.equal(decide(pace(180, [[2, 180]], 50), { isRemoved: true }), "restore");
 });
 
 test("days before a member joined never count against them", () => {
@@ -66,4 +66,38 @@ test("missed days start counting only after a week opens with a points check", (
   assert.equal(missedDaysCount(start, 7, at(0.1)), true);
   assert.equal(missedDaysCount(start, 7, at(27)), false); // schedule set mid-week
   assert.equal(missedDaysCount(start, 7, at(-100)), false);
+});
+
+
+test("stale balances cannot protect overdue members in any team room", () => {
+  const p = pace(256, [], 50);
+  assert.equal(p.ahead, false);
+  assert.equal(decide(p, { passed: false, stars: 7 }), "remove");
+  assert.equal(decide(p, { isRemoved: true, passed: false, stars: 7 }), "keep");
+});
+
+test("a new member receives no missed-day penalty but old balance is not fresh listening", () => {
+  const p = pace(256, [], 50, "2027-01-05T12:00:00+08:00");
+  assert.equal(p.daysUnder, 0);
+  assert.equal(p.ahead, false);
+});
+
+test("fresh listening with no available balance does not restore tracks", () => {
+  assert.equal(decide(pace(0, [[2, 180]], 50), { isRemoved: true, passed: false, stars: 7 }), "keep");
+});
+
+
+for (const kind of ["room", "team", "osg"] as const) {
+  test(`${kind}: an expired pass and old points do not become a new pass`, () => {
+    assert.equal(teamMemberHasPass({ kind, lastPassAt: "2026-11-11T01:38:53Z", periodDays: 7, slot: SLOT,
+      points: 600, min: 540, recentStreams: 0, now: MON }), false);
+  });
+  test(`${kind}: a valid paid pass remains valid`, () => {
+    assert.equal(teamMemberHasPass({ kind, lastPassAt: "2027-01-04T06:00:09+08:00", periodDays: 7, slot: SLOT,
+      points: 0, min: 540, recentStreams: 0, now: MON + 3600000 }), true);
+  });
+}
+test("OSG's earned minimum shortcut still accepts current-week qualifying streams", () => {
+  assert.equal(teamMemberHasPass({ kind: "osg", lastPassAt: null, periodDays: 7, slot: SLOT,
+    points: 540, min: 540, recentStreams: 540, now: MON + 3600000 }), true);
 });
