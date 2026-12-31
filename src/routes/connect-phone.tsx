@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { createPhoneConnectCode } from "@/lib/api/web-tracker.functions";
 import { rememberPhoneConnect } from "@/lib/phone-connect";
+import { PLAY_PROTECT_PHOTOS, RESTRICTED_SETTING_PHOTOS, type HelpPhoto } from "@/lib/phone-help-photos";
 
 export const Route = createFileRoute("/connect-phone")({
   validateSearch: z.object({ challenge: z.string().optional().catch(undefined) }),
@@ -24,6 +25,21 @@ export const Route = createFileRoute("/connect-phone")({
   }),
   component: ConnectPhonePage,
 });
+
+function PhotoSteps({ photos }: { photos: HelpPhoto[] }) {
+  return (
+    <div className="mt-4 grid grid-cols-2 gap-3">
+      {photos.map((photo) => (
+        <figure key={photo.caption} className="overflow-hidden rounded-lg border border-border bg-card">
+          <a href={photo.src} target="_blank" rel="noreferrer" className="block">
+            <img src={photo.src} alt={photo.caption} loading="lazy" className="w-full h-auto object-cover" />
+          </a>
+          <figcaption className="px-2 py-1.5 text-xs text-muted-foreground">{photo.caption}</figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
 
 function InstallHelp() {
   const list = "mt-3 list-decimal space-y-2 pl-5 text-sm";
@@ -46,21 +62,24 @@ function InstallHelp() {
       <ol className={list}>
         <li>Open the <strong>Google Play Store</strong> and tap your profile picture.</li>
         <li>Tap <strong>Play Protect</strong>, then the <strong>Settings</strong> gear.</li>
-        <li>Turn off <strong>Scan apps with Play Protect</strong>.</li>
+        <li>Turn off <strong>Scan apps with Play Protect</strong> (and <strong>Improve harmful app detection</strong> if needed).</li>
         <li>Install Orange Sound Guild.</li>
         <li><strong>Go back and turn Play Protect on again right away.</strong> It protects your phone from harmful apps.</li>
       </ol>
+      <PhotoSteps photos={PLAY_PROTECT_PHOTOS} />
       <a className={`${link} mt-3 inline-block`} href="https://support.google.com/android/answer/2812853" target="_blank" rel="noreferrer">Google’s Play Protect help</a>
 
       <h3 className="mt-8 border-t border-border pt-6 font-semibold">3. If music access says “Restricted setting”</h3>
       <p className={note}>Android 13 and newer can block this for apps installed outside Google Play. The tracker needs it to see which song is playing.</p>
       <ol className={list}>
-        <li>In the app’s <strong>Tracker</strong> tab, try to allow music access. When Android shows the <strong>Restricted setting</strong> message, close it.</li>
-        <li>Open your phone’s <strong>Settings</strong>, then <strong>Apps</strong>, then <strong>Orange Sound Guild</strong>.</li>
-        <li>Tap the <strong>three dots</strong> at the top right, then <strong>Allow restricted settings</strong>. Confirm with your PIN or fingerprint if asked.</li>
-        <li>Return to the Tracker tab and turn on <strong>Notification access</strong> for Orange Sound Guild.</li>
+        <li>In the app’s <strong>Tracker</strong> tab, tap <strong>Open Android Settings</strong>, pick <strong>Orange Sound Guild</strong>, and try turning on <strong>Allow notification access</strong>. When Android shows <strong>Restricted setting</strong>, tap <strong>OK</strong>.</li>
+        <li>Long-press the <strong>Orange Sound Guild</strong> icon on your home screen and tap <strong>App Info</strong> (or open <strong>Settings → Apps → Orange Sound Guild</strong>).</li>
+        <li>Tap the <strong>three dots</strong> at the top right, then <strong>Unlock restricted settings</strong> (or <strong>Allow restricted settings</strong>). Confirm with your PIN or fingerprint if asked.</li>
+        <li>Go back to <strong>Device &amp; App Notifications</strong>, turn on <strong>Allow notification access</strong>, and tap <strong>Allow</strong>.</li>
+        <li>Return to the app, allow notifications if asked, select your playlist, and tap <strong>Start tracking</strong>.</li>
       </ol>
       <p className={note}>No three dots? Do step 1 first. The choice often appears only after Android has blocked the setting once.</p>
+      <PhotoSteps photos={RESTRICTED_SETTING_PHOTOS} />
       <a className={`${link} mt-3 inline-block`} href="https://support.google.com/android/answer/12623953" target="_blank" rel="noreferrer">Google’s restricted settings help</a>
     </section>
   );
