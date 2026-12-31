@@ -119,6 +119,9 @@ export function Navbar() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-48">
               <DropdownMenuItem asChild>
+                <Link to="/connect-phone">Download Android app</Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
                 <Link to="/posts">Posts</Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
@@ -330,6 +333,7 @@ export function Navbar() {
 
       {/* Mobile tab row */}
       <nav className="flex items-center gap-1 overflow-x-auto border-t border-border px-3 py-2 text-sm text-muted-foreground [scrollbar-width:none] [-ms-overflow-style:none] xl:hidden [&::-webkit-scrollbar]:hidden">
+        <Link to="/connect-phone" className="shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 font-medium text-primary hover:bg-muted">Download Android app</Link>
         <Link to="/" className="shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 font-medium text-foreground hover:bg-muted" activeOptions={{ exact: true }}>Home</Link>
         <Link to="/top100" className="shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 hover:bg-muted">Top 100</Link>
         <Link to="/superfans" className="shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 hover:bg-muted">Superfans</Link>

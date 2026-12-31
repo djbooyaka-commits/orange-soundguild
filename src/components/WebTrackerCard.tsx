@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { CheckCircle2, Copy, Download, ExternalLink, Loader2, Monitor, Puzzle } from "lucide-react";
+import { CheckCircle2, Copy, Download, ExternalLink, Loader2, Monitor, Puzzle, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { createWebTrackerKey } from "@/lib/api/web-tracker.functions";
 import { Button } from "@/components/ui/button";
@@ -166,6 +166,19 @@ export function WebTrackerCard({ platforms }: { platforms: readonly (string | un
           </p>
         </div>
       )}
+      <div className="mt-4 rounded-lg border border-border bg-background p-3">
+        <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+          <Smartphone className="h-4 w-4 shrink-0 text-primary" /> Orange Sound Guild for Android
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Test version 0.2 · Android 8 or newer. Install the app, tap Connect my account, choose your room playlist and start Stream tracking. Real-phone testing is still in progress.
+        </p>
+        <Button asChild size="sm" variant="outline" className="mt-2">
+          <a href="/downloads/orange-sound-guild-test.apk" download="orange-sound-guild-test.apk">
+            <Download /> Download Android app (.apk)
+          </a>
+        </Button>
+      </div>
       <div className="mt-4 rounded-lg border border-border bg-background p-3">
         <p className="flex items-center gap-2 text-sm font-medium text-foreground">
           <Monitor className="h-4 w-4 shrink-0 text-primary" /> Prefer the desktop apps on Windows?
