@@ -129,6 +129,6 @@
 - [x] Orange Sound Guild app 0.3: native Discover, search, artist pages, player, song upload, friends and messages, Profile and Tracker tabs; no ads. Phone tests, connection tests and a live read check passed; safety review's disconnect finding fixed.
 - [ ] Orange Sound Guild app 0.3: owner must publish, install and run PHONE_TESTS.md (locked-screen playback, a real upload, a real message).
 - [ ] Before Google Play: report and block for songs, members and messages (required by Google).
-- [ ] App later: albums and collaborators in upload, sending pictures in chat, room chat (all on the website today).
+- [ ] App later: albums and collaborators in upload, room chat (all on the website today).
 
-- [ ] Android app update: green tracking status/tab, chat photo sending and viewer, tappable links; rebuild matching test APK.
+- [x] Android app 0.4: green tracking status/tab, chat photo sending and viewer, tappable links; Android regression tests passed and matching test APK rebuilt. Real-phone send/receive testing remains with the owner.

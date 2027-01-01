@@ -30,6 +30,8 @@ class TrackerAppTest {
     private fun MainActivity.save(name: String) {
         val dir = System.getenv("SCREEN_DIR") ?: return
         val v = window.decorView
+        v.measure(View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1688, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, 780, 1688)
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(bmp))
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
