@@ -3,7 +3,7 @@
 These checks require an Android phone, a member account and the actual music apps. They have not been performed by a compile or simulated screen test. Do not invite members to depend on points until they pass.
 
 ## Connect and access
-- Publish the website changes, install Orange Sound Guild 0.3 test, tap Connect my account, sign in, and finish Connect. Confirm the correct username and room balances.
+- Publish the website changes, install Orange Sound Guild 0.4 test, tap Connect my account, sign in, and finish Connect. Confirm the correct username and room balances.
 - Select a playlist, tap Start without music access. Read the disclosure, decline once; no listening should start. Then grant Android Notification access to Orange Sound Guild, return and tap Start.
 - Allow the optional notification permission: tracking ON notification appears, and its Stop tracking button stops reporting.
 - Disconnect removes the local key and stops any listening. Reconnect without typing a code.
@@ -32,3 +32,9 @@ These checks require an Android phone, a member account and the actual music app
 - Test Android 8+ and a recent Android device; work profiles, low-RAM Android 10 and below, and manufacturer power restrictions can prevent notification-listener access or timely readings. Do not disable phone security to work around restrictions.
 
 Record phone model, Android version, player version and the failed step. Never include the connection key in a report.
+
+## Chat and tracking indicators (0.4)
+- Attach a photo, inspect the preview, remove it, then send a photo alone and with a caption. Confirm both in the website chat; tap a received photo to view it inside the app.
+- Cancel the picker, choose an unreadable/oversized file, and try sending offline: a failed send must retain the caption and photo for retry.
+- Tap an HTTPS link and a www link in a received message; confirm Android opens the browser or matching app.
+- Tracking ON and connected: status and Tracker tab turn green, even on another tab. Connecting is amber, OFF is neutral; Stop, revoke access and process restart must not leave a green indicator.

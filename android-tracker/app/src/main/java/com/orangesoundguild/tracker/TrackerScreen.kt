@@ -29,7 +29,7 @@ class TrackerScreen(a: MainActivity) : Screen(a) {
     private val refreshTracking = object : Runnable {
         override fun run() {
             if (!Site.ready) { a.signedOut(); return }
-            trackingText?.text = trackingStatus()
+            updateStatus()
             handler.postDelayed(this, 1_000)
         }
     }
@@ -53,6 +53,7 @@ class TrackerScreen(a: MainActivity) : Screen(a) {
             addView(quiet("Refresh") { loadPlaylists() }.apply { isEnabled = !busy })
         })
         trackingText = notice(trackingStatus())
+        updateStatus()
         page.addView(trackingText, gap(10))
         page.addView(row().apply {
             addView(primary(if (TrackerState.enabled) "Stop tracking" else "Start tracking") {
@@ -103,12 +104,24 @@ class TrackerScreen(a: MainActivity) : Screen(a) {
 
     private fun musicAccess() = NotificationManagerCompat.getEnabledListenerPackages(a).contains(a.packageName)
 
+    private fun updateStatus() {
+        trackingText?.apply {
+            text = trackingStatus()
+            val active = TrackerState.enabled && TrackerState.connected
+            setTextColor(color(if (active) R.color.tracking_green else if (TrackerState.enabled) R.color.connecting else R.color.text_soft))
+            background = rounded(if (active) R.color.tracking_surface else R.color.surface, 12).apply {
+                setStroke(dp(1), color(if (active) R.color.tracking_green else R.color.line))
+            }
+        }
+        a.updateTrackingIndicator()
+    }
+
     private fun trackingStatus(): String {
         val picks = TrackerState.picks().values
         if (picks.isEmpty()) return "Select the playlist you are actually playing, then tap Start tracking. One playlist per music service."
         if (!TrackerState.enabled) return "Tracking OFF.\n" + picks.joinToString("\n") { "${it.name} · ${it.room}" } + "\nOpening a playlist alone does not earn points."
         if (!TrackerState.connected) return "Connecting to Android music access… If this stays here, stop tracking and reopen Music access."
-        return TrackerState.messages().values.joinToString("\n\n").ifEmpty { "Tracking ON — waiting for music in your selected playlists." }
+        return "● Tracking ON\n" + TrackerState.messages().values.joinToString("\n\n").ifEmpty { "Waiting for music in your selected playlists." }
     }
 
     private fun startTracking() {

@@ -181,8 +181,18 @@ object Site {
         return found.reversed()
     }
 
-    fun sendMessage(other: String, body: String) {
-        rest("POST", "direct_messages", JSONObject().put("sender_id", me).put("recipient_id", other).put("body", body))
+    fun sendMessage(other: String, body: String, photo: ByteArray? = null) {
+        require(body.isNotBlank() || photo != null) { "Add a message or photo" }
+        val path = photo?.let { "$me/${java.util.UUID.randomUUID()}.jpg" }
+        if (photo != null) backend("POST", "/storage/v1/object/chat-images/$path", photo, "image/jpeg")
+        try {
+            rest("POST", "direct_messages", JSONObject().put("sender_id", me).put("recipient_id", other)
+                .put("body", body.ifBlank { null } ?: JSONObject.NULL).put("image_url", path ?: JSONObject.NULL))
+        } catch (e: IOException) {
+            // Only clean up a definite refusal: a lost response may still have saved the message.
+            if (e is RefusedException && path != null) runCatching { backend("DELETE", "/storage/v1/object/chat-images/$path", null) }
+            throw e
+        }
     }
     fun deleteMessage(id: String) { rest("DELETE", "direct_messages?id=eq.$id", null) }
 

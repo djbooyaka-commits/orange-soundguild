@@ -123,7 +123,7 @@ function ConnectPhonePage() {
             <Button asChild size="lg" className="mt-6 w-full">
               <a href="/downloads/orange-sound-guild-test.apk" download>Download Orange Sound Guild (Android test)</a>
             </Button>
-            <p className="mt-3 text-sm text-muted-foreground">Version 0.3 test · Android 8 or newer. This is a test install, not a Google Play release. Real-phone playback checks are still needed before members rely on points.</p>
+            <p className="mt-3 text-sm text-muted-foreground">Version 0.4 test · Android 8 or newer. This is a test install, not a Google Play release. Real-phone playback checks are still needed before members rely on points.</p>
             <InstallHelp />
           </>
         ) : loading ? (

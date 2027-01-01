@@ -130,3 +130,5 @@
 - [ ] Orange Sound Guild app 0.3: owner must publish, install and run PHONE_TESTS.md (locked-screen playback, a real upload, a real message).
 - [ ] Before Google Play: report and block for songs, members and messages (required by Google).
 - [ ] App later: albums and collaborators in upload, sending pictures in chat, room chat (all on the website today).
+
+- [ ] Android app update: green tracking status/tab, chat photo sending and viewer, tappable links; rebuild matching test APK.

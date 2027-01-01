@@ -9,4 +9,7 @@
     <color name="on_orange">#1B0F05</color>
     <color name="raised">#242831</color>
     <color name="mine">#4A2A14</color>
+    <color name="tracking_green">#74E3A4</color>
+    <color name="tracking_surface">#163529</color>
+    <color name="connecting">#F4C76A</color>
 </resources>

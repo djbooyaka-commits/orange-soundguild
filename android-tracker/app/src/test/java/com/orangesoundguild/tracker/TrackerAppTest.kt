@@ -128,6 +128,67 @@ class TrackerAppTest {
         assertTrue(a.button("Connect my account").isEnabled)
     }
 
+    @Test fun trackingGreenOnlyWhenConnectedAndStopsAcrossTabs() {
+        val a = app()
+        a.openTab("Tracker")
+        TrackerState.choose(RoomPlaylist("1", "My playlist", "My room", 0, "spotify", "https://open.spotify.com/playlist/1"))
+        TrackerState.start(); TrackerState.connected = true
+        a.screen().render()
+        val status = views(a.window.decorView).filterIsInstance<android.widget.TextView>().first { it.text.toString().startsWith("● Tracking ON") }
+        assertEquals(a.getColor(R.color.tracking_green), status.currentTextColor)
+        a.save("tracking-on")
+        a.openTab("Chat"); a.updateTrackingIndicator()
+        assertTrue(views(a.window.decorView).any { it.contentDescription?.toString() == "Tracker tab, tracking ON" })
+        TrackerState.stop(); a.updateTrackingIndicator()
+        assertFalse(views(a.window.decorView).any { it.contentDescription?.toString() == "Tracker tab, tracking ON" })
+        a.openTab("Tracker"); a.screen().render(); a.save("tracking-off")
+    }
+
+    @Test fun chatLinksOpenAndPhotoPickerPreviewsWithoutSending() {
+        val a = app()
+        val m = Member("u1", "Lena", null, null, "artist")
+        a.openScreen(ThreadScreen(a, m, "l1"))
+        a.screen().hidden()
+        set(a.screen(), "messages", listOf(Message("1", "u1", "me", "Visit https://orangesoundguild.com/discover", null, java.time.OffsetDateTime.now().toString(), true)))
+        a.screen().render()
+        val text = views(a.window.decorView).filterIsInstance<android.widget.TextView>().first { it.text.toString().startsWith("Visit https:") }
+        val spans = (text.text as android.text.Spanned).getSpans(0, text.text.length, android.text.style.URLSpan::class.java)
+        assertEquals(1, spans.size)
+        spans[0].onClick(text)
+        assertEquals("https://orangesoundguild.com/discover", shadowOf(a).nextStartedActivity.data.toString())
+        views(a.window.decorView).first { it.contentDescription == "Attach photo" }.performClick()
+        assertEquals("image/*", shadowOf(a).nextStartedActivity.type)
+        val bitmap = Bitmap.createBitmap(80, 60, Bitmap.Config.ARGB_8888)
+        val bytes = java.io.ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val photo = ChatPhoto.prepare(bytes.inputStream())
+        assertEquals(80, android.graphics.BitmapFactory.decodeByteArray(photo, 0, photo.size).width)
+        set(a.screen(), "photo", photo)
+        ThreadScreen::class.java.getDeclaredMethod("showPreview").apply { isAccessible = true }.invoke(a.screen())
+        assertTrue(views(a.window.decorView).any { it.contentDescription == "Selected photo" })
+        a.save("chat-photo-link")
+        a.button("Remove photo").performClick()
+        assertFalse(views(a.window.decorView).any { it.contentDescription == "Selected photo" })
+    }
+
+    @Test fun phonePhotoOrientationIsPreserved() {
+        val f = File.createTempFile("phone-photo", ".jpg", RuntimeEnvironment.getApplication().cacheDir)
+        try {
+            val bitmap = Bitmap.createBitmap(80, 60, Bitmap.Config.ARGB_8888)
+            f.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            android.media.ExifInterface(f.path).apply {
+                setAttribute(android.media.ExifInterface.TAG_ORIENTATION, "6"); saveAttributes()
+            }
+            val photo = f.inputStream().use { ChatPhoto.prepare(it) }
+            val upright = android.graphics.BitmapFactory.decodeByteArray(photo, 0, photo.size)
+            assertEquals(60, upright.width); assertEquals(80, upright.height)
+        } finally { f.delete() }
+    }
+
+    @Test fun unreadableAndOversizedPhotosAreRejected() {
+        assertThrows(IllegalArgumentException::class.java) { ChatPhoto.prepare(byteArrayOf(1, 2).inputStream()) }
+        assertThrows(IllegalArgumentException::class.java) { ChatPhoto.prepare(ByteArray(16 * 1024 * 1024 + 1).inputStream()) }
+    }
+
     @Test fun screensDrawAndBackReturns() {
         val a = app()
         val songs = listOf(song(1, "Midnight Drive", "Lena"), song(2, "Orange Skies", "Lena"), song(3, "A very long song title that has to be cut short", "The Night Shift Collective"))

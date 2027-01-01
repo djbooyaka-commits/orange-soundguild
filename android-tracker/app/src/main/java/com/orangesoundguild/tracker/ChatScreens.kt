@@ -6,6 +6,9 @@ import android.os.Handler
 import android.os.Looper
 import android.text.InputFilter
 import android.text.InputType
+import android.text.util.Linkify
+import android.text.method.LinkMovementMethod
+import android.widget.ImageView
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -85,6 +88,11 @@ class ChatScreen(a: MainActivity) : Screen(a) {
 class ThreadScreen(a: MainActivity, private val other: Member, private val linkId: String) : Screen(a) {
     private var messages: List<Message>? = null
     private var sending = false
+    private var choosing = false
+    private var photo: ByteArray? = null
+    private val preview = column().apply { visibility = View.GONE }
+    private lateinit var photoButton: View
+    private lateinit var sendButton: View
     private val scroll = ScrollView(a).apply { isFillViewport = true; addView(page, MATCH_PARENT, WRAP_CONTENT) }
     private val box = field("Message ${other.name}", 5).apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -97,10 +105,14 @@ class ThreadScreen(a: MainActivity, private val other: Member, private val linkI
             addView(quiet("Remove") { remove() }.apply { contentDescription = "Remove ${other.name} as a friend" })
         })
         addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        addView(preview)
         addView(row().apply {
             gravity = Gravity.BOTTOM
+            photoButton = icon(R.drawable.ic_photo, "Attach photo", R.color.text_soft, inner = 14) { choosePhoto() }
+            addView(photoButton, LinearLayout.LayoutParams(dp(48), dp(52)))
             addView(box, wide())
-            addView(icon(R.drawable.ic_send, "Send", R.color.on_orange, R.color.orange, 14) { send() }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(8) })
+            sendButton = icon(R.drawable.ic_send, "Send", R.color.on_orange, R.color.orange, 14) { send() }
+            addView(sendButton, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(8) })
         }, gap(8))
     }
     private val handler = Handler(Looper.getMainLooper())
@@ -135,17 +147,58 @@ class ThreadScreen(a: MainActivity, private val other: Member, private val linkI
         }
     }
 
+    private fun controls() {
+        box.isEnabled = !sending
+        photoButton.isEnabled = !sending && !choosing
+        sendButton.isEnabled = !sending && !choosing
+        sendButton.alpha = if (sending || choosing) 0.5f else 1f
+    }
+
+    private fun showPreview() {
+        preview.removeAllViews()
+        preview.visibility = if (photo == null) View.GONE else View.VISIBLE
+        photo?.let { bytes ->
+            preview.addView(row().apply {
+                addView(picture(null, 72, 10).apply {
+                    Images.decode(bytes, dp(72))?.let { imageTintList = null; setPadding(0, 0, 0, 0); setImageBitmap(it) }
+                    contentDescription = "Selected photo"
+                })
+                addView(text("Photo ready to send", 14f, R.color.text_soft), wide().apply { marginStart = dp(12) })
+                addView(quiet("Remove photo") { if (!sending) { photo = null; showPreview() } }.apply { isEnabled = !sending })
+            }, gap(8))
+        }
+    }
+
+    private fun choosePhoto() {
+        if (sending || choosing) return
+        a.pick("image/*") { uri ->
+            choosing = true; controls()
+            thread {
+                val result = runCatching {
+                    (a.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Unreadable photo")).use { ChatPhoto.prepare(it) }
+                }
+                a.runOnUiThread {
+                    if (a.isDestroyed) return@runOnUiThread
+                    choosing = false; controls()
+                    result.onSuccess { photo = it; showPreview() }.onFailure { a.say(it.message ?: "That photo could not be opened") }
+                }
+            }
+        }
+    }
+
     private fun send() {
         val body = box.text.toString().trim()
-        if (body.isEmpty() || sending) return
-        sending = true
+        if ((body.isEmpty() && photo == null) || sending || choosing) return
+        val attached = photo
+        sending = true; controls(); showPreview()
         thread {
-            val result = runCatching { Site.sendMessage(other.id, body) }
+            val result = runCatching { Site.sendMessage(other.id, body, attached) }
             a.runOnUiThread {
                 sending = false
                 if (a.isDestroyed) return@runOnUiThread
-                result.onSuccess { if (box.text.toString().trim() == body) box.setText(""); check() }
-                    .onFailure { a.say(if (it is RefusedException) "You can only message friends." else a.explain(it)) }
+                controls(); showPreview()
+                result.onSuccess { if (box.text.toString().trim() == body) box.setText(""); photo = null; showPreview(); check() }
+                    .onFailure { a.say(if (it is RefusedException) (it.message ?: "The photo or message could not be sent.") else a.explain(it)) }
             }
         }
     }
@@ -172,9 +225,14 @@ class ThreadScreen(a: MainActivity, private val other: Member, private val linkI
                     val url = Site.url("chat-images", path)
                     val video = path.substringAfterLast('.').lowercase() in setOf("mp4", "mov", "webm", "3gp", "m4v", "mkv")
                     if (video || url == null) addView(second(if (url == null) "File not available" else "Play video") { url?.let { a.open(Uri.parse(it), null) } })
-                    else addView(picture(url, 220, 12).apply { contentDescription = "Open picture"; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES; setOnClickListener { a.open(Uri.parse(url), null) } })
+                    else addView(picture(url, 220, 12).apply { contentDescription = "Open picture"; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES; setOnClickListener { a.openScreen(ChatPhotoScreen(a, url)) } })
                 }
-                m.body?.let { addView(text(it, 16f).apply { maxWidth = dp(280) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
+                m.body?.let { addView(text(it, 16f).apply {
+                    maxWidth = dp(280)
+                    setLinkTextColor(color(R.color.tracking_green))
+                    Linkify.addLinks(this, Linkify.WEB_URLS)
+                    movementMethod = LinkMovementMethod.getInstance()
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
                 addView(text(whenSent(m.at), 11f, R.color.text_soft), gap(3, WRAP_CONTENT))
                 if (mine) setOnLongClickListener { delete(m); true }
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
@@ -187,5 +245,18 @@ class ThreadScreen(a: MainActivity, private val other: Member, private val linkI
     private fun delete(m: Message) {
         AlertDialog.Builder(a).setTitle("Delete this message?").setNegativeButton("Cancel", null)
             .setPositiveButton("Delete") { _, _ -> act({ Site.deleteMessage(m.id) }) { messages = messages?.filter { it.id != m.id }; render() } }.show()
+    }
+}
+
+/** A private chat photo stays inside the app rather than opening a browser. */
+class ChatPhotoScreen(a: MainActivity, private val url: String) : Screen(a) {
+    override fun render() {
+        page.removeAllViews()
+        page.addView(back("Photo"))
+        page.addView(ImageView(a).apply {
+            contentDescription = "Chat photo"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            Images.into(this, url, 1600, crop = false)
+        }, LinearLayout.LayoutParams(MATCH_PARENT, dp(520)))
     }
 }

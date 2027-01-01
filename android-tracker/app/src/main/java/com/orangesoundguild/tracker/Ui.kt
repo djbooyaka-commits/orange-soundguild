@@ -36,18 +36,18 @@ object Images {
     private val pool = Executors.newFixedThreadPool(4)
     private val main = Handler(Looper.getMainLooper())
 
-    fun into(view: ImageView, url: String?, side: Int) {
+    fun into(view: ImageView, url: String?, side: Int, crop: Boolean = true) {
         view.tag = url
         if (url == null) return
         val key = "${url.substringBefore('?')}@$side"
-        memory.get(key)?.let { show(view, it); return }
+        memory.get(key)?.let { show(view, it, crop); return }
         pool.execute {
             val bmp = runCatching {
                 val bytes = URL(url).openConnection().apply { connectTimeout = 15_000; readTimeout = 20_000 }.getInputStream().use { it.readBytes() }
                 decode(bytes, side)
             }.getOrNull() ?: return@execute
             memory.put(key, bmp)
-            main.post { if (view.tag == url) show(view, bmp) }
+            main.post { if (view.tag == url) show(view, bmp, crop) }
         }
     }
 
@@ -59,10 +59,10 @@ object Images {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
-    private fun show(view: ImageView, bmp: Bitmap) {
+    private fun show(view: ImageView, bmp: Bitmap, crop: Boolean) {
         view.setPadding(0, 0, 0, 0)
         view.imageTintList = null
-        view.scaleType = ImageView.ScaleType.CENTER_CROP
+        view.scaleType = if (crop) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
         view.setImageBitmap(bmp)
     }
 }

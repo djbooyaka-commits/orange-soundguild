@@ -35,6 +35,16 @@ class MainActivity : Activity() {
     private var typing = false
     private var picked: ((Uri) -> Unit)? = null
 
+    private val trackingHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var trackingAppearance = -1
+    private val trackingTick = object : Runnable {
+        override fun run() { updateTrackingIndicator(); trackingHandler.postDelayed(this, 1_000) }
+    }
+    fun updateTrackingIndicator() {
+        val state = if (!TrackerState.enabled) 0 else if (TrackerState.connected) 2 else 1
+        if (state != trackingAppearance) { trackingAppearance = state; chrome() }
+    }
+
     private class Tab(val name: String, val icon: Int, val screen: Screen)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,12 +103,13 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         visible = true
+        trackingHandler.removeCallbacks(trackingTick); trackingHandler.post(trackingTick)
         Music.changed = { chrome(); (current as? PlayerScreen)?.update() }
         if (Site.ready) Music.connect(this)
         current?.shown()
     }
 
-    override fun onStop() { visible = false; current?.hidden(); super.onStop() }
+    override fun onStop() { trackingHandler.removeCallbacks(trackingTick); visible = false; current?.hidden(); super.onStop() }
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putInt("tab", tab) }
 
@@ -147,16 +158,18 @@ class MainActivity : Activity() {
         nav.removeAllViews()
         if (!hide) tabs.forEachIndexed { i, t ->
             val on = i == tab
+            val tracking = t.name == "Tracker" && TrackerState.enabled
+            val ink = if (tracking) { if (TrackerState.connected) R.color.tracking_green else R.color.connecting } else if (on) R.color.orange else R.color.text_soft
             nav.addView(ui.column().apply {
                 gravity = Gravity.CENTER
                 background = ui.ripple(R.color.background, 12)
                 setPadding(0, ui.dp(8), 0, ui.dp(8))
                 addView(ImageView(this@MainActivity).apply {
                     setImageResource(t.icon)
-                    imageTintList = ColorStateList.valueOf(getColor(if (on) R.color.orange else R.color.text_soft))
+                    imageTintList = ColorStateList.valueOf(getColor(ink))
                 }, LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)))
-                addView(ui.line(t.name, 12f, if (on) R.color.text else R.color.text_soft, bold = on), ui.gap(3, WRAP_CONTENT))
-                contentDescription = "${t.name} tab"
+                addView(ui.line(if (tracking) "● Tracker" else t.name, 12f, if (tracking) ink else if (on) R.color.text else R.color.text_soft, bold = on || tracking), ui.gap(3, WRAP_CONTENT))
+                contentDescription = "${t.name} tab" + if (tracking) { if (TrackerState.connected) ", tracking ON" else ", connecting" } else ""
                 isSelected = on
                 isFocusable = true
                 setOnClickListener { openTab(t.name) }

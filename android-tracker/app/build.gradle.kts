@@ -11,8 +11,8 @@ android {
         applicationId = "com.orangesoundguild.tracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
         buildConfigField("String", "SERVER_URL", "\"https://orangesoundguild.com\"")
         // Public address and publishable key, the same ones the website sends to every browser.
         buildConfigField("String", "BACKEND_URL", "\"https://c--3cb237af-1767-41a7-a404-d1dafa77e2d1-prod.lovable.cloud\"")

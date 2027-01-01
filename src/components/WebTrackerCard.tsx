@@ -171,7 +171,7 @@ export function WebTrackerCard({ platforms }: { platforms: readonly (string | un
           <Smartphone className="h-4 w-4 shrink-0 text-primary" /> Orange Sound Guild for Android
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Test version 0.2 · Android 8 or newer. Install the app, tap Connect my account, choose your room playlist and start Stream tracking. Real-phone testing is still in progress.
+          Test version 0.4 · Android 8 or newer. Install the app, tap Connect my account, choose your room playlist and start Stream tracking. Real-phone testing is still in progress.
         </p>
         <Button asChild size="sm" variant="outline" className="mt-2">
           <a href="/downloads/orange-sound-guild-test.apk" download="orange-sound-guild-test.apk">
