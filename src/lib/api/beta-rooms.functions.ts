@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { parseBetaRoomDetails } from "./beta-room-details";
 
 /**
  * BETA stream tracker rooms — an isolated sandbox.
@@ -47,12 +48,7 @@ export const listBetaRooms = createServerFn({ method: "GET" })
 
 export const createBetaRoom = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { name: string; description?: string }) => {
-    const name = String(data?.name ?? "").trim();
-    if (name.length < 2 || name.length > 80) throw new Error("Room name must be 2–80 characters");
-    const description = String(data?.description ?? "").trim().slice(0, 500);
-    return { name, description };
-  })
+  .inputValidator((data: { name: string; description?: string }) => parseBetaRoomDetails(data))
   .handler(async ({ context, data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -77,6 +73,21 @@ export const createBetaRoom = createServerFn({ method: "POST" })
       .single();
     if (error) throw new Error(error.message);
     return { id: row.id as string };
+  });
+
+export const updateBetaRoom = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { roomId: string; name: string; description?: string }) => ({
+    roomId: String(data?.roomId ?? ""),
+    ...parseBetaRoomDetails(data),
+  }))
+  .handler(async ({ context, data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { updateOwnedBetaRoom } = await import("./beta-rooms.server");
+    return updateOwnedBetaRoom(supabaseAdmin, context.userId, data.roomId, {
+      name: data.name,
+      description: data.description,
+    });
   });
 
 export const deleteBetaRoom = createServerFn({ method: "POST" })

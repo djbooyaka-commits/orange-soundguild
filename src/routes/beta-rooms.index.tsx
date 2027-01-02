@@ -1,15 +1,25 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { FlaskConical, Loader2, Plus, Trash2 } from "lucide-react";
+import { FlaskConical, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useAccountType } from "@/hooks/useAccountType";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   listBetaRooms,
   createBetaRoom,
   deleteBetaRoom,
+  updateBetaRoom,
   joinBetaRoom,
   leaveBetaRoom,
 } from "@/lib/api/beta-rooms.functions";
@@ -28,6 +38,8 @@ export const Route = createFileRoute("/beta-rooms/")({
       { name: "robots", content: "noindex" },
       { property: "og:title", content: "Beta Stream Rooms — Orange Sound Guild" },
       { property: "og:description", content: "Experimental stream tracking sandbox." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: BetaRoomsPage,
@@ -50,6 +62,7 @@ function BetaRoomsPage() {
   const listFn = useServerFn(listBetaRooms);
   const createFn = useServerFn(createBetaRoom);
   const deleteFn = useServerFn(deleteBetaRoom);
+  const updateFn = useServerFn(updateBetaRoom);
   const joinFn = useServerFn(joinBetaRoom);
   const leaveFn = useServerFn(leaveBetaRoom);
   const joinByCodeFn = useServerFn(joinBetaRoomByCode);
@@ -60,6 +73,10 @@ function BetaRoomsPage() {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [editingRoom, setEditingRoom] = useState<Room | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [savingRoom, setSavingRoom] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -159,6 +176,30 @@ function BetaRoomsPage() {
       toast.error(e?.message ?? "Failed");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const openRename = (room: Room) => {
+    setEditingRoom(room);
+    setEditName(room.name);
+    setEditDescription(room.description ?? "");
+  };
+
+  const saveRoomDetails = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingRoom) return;
+    setSavingRoom(true);
+    try {
+      await updateFn({
+        data: { roomId: editingRoom.id, name: editName, description: editDescription },
+      });
+      toast.success("Room updated");
+      setEditingRoom(null);
+      await refresh();
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not update room");
+    } finally {
+      setSavingRoom(false);
     }
   };
 
@@ -293,6 +334,16 @@ function BetaRoomsPage() {
                   </Link>
                   {r.isOwner && (
                     <button
+                      onClick={() => openRename(r)}
+                      disabled={busy}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-50"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Rename
+                    </button>
+                  )}
+                  {r.isOwner && (
+                    <button
                       onClick={() => remove(r)}
                       disabled={busy}
                       className="rounded-md border border-border p-1.5 text-muted-foreground hover:text-destructive disabled:opacity-50"
@@ -307,6 +358,60 @@ function BetaRoomsPage() {
           ))}
         </ul>
       )}
+
+      <Dialog
+        open={editingRoom !== null}
+        onOpenChange={(open) => {
+          if (!open && !savingRoom) setEditingRoom(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Rename room</DialogTitle>
+            <DialogDescription>Update the room name and its short description.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveRoomDetails} className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="edit-room-name" className="text-xs font-medium text-foreground">
+                Room name
+              </label>
+              <input
+                id="edit-room-name"
+                value={editName}
+                onChange={(event) => setEditName(event.target.value)}
+                required
+                minLength={2}
+                maxLength={80}
+                autoFocus
+                className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="edit-room-description" className="text-xs font-medium text-foreground">
+                Description <span className="font-normal text-muted-foreground">(optional)</span>
+              </label>
+              <textarea
+                id="edit-room-description"
+                value={editDescription}
+                onChange={(event) => setEditDescription(event.target.value)}
+                maxLength={500}
+                rows={3}
+                placeholder="What are you testing?"
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            <DialogFooter className="gap-2 sm:space-x-0">
+              <Button type="button" variant="outline" onClick={() => setEditingRoom(null)} disabled={savingRoom}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={savingRoom || editName.trim().length < 2}>
+                {savingRoom && <Loader2 className="h-4 w-4 animate-spin" />}
+                Save changes
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }
