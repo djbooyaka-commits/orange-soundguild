@@ -33,6 +33,7 @@ function useLiveCampaign(placement: "feed" | "player"): ResolvedAd | null {
   const [ad, setAd] = useState<ResolvedAd | null>(null);
 
   useEffect(() => {
+    if (navigator.userAgent.includes("OSGDesktop/")) return;
     let cancelled = false;
     (async () => {
       const { data } = await supabase

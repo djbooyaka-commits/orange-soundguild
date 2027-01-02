@@ -1,0 +1,7 @@
+{
+  "name": "orange-sound-guild-desktop",
+  "productName": "Orange Sound Guild",
+  "version": "0.1.0",
+  "main": "main.cjs",
+  "private": true
+}

@@ -39,3 +39,4 @@
 - Dark mode: inline head script sets html.dark from localStorage osg-theme/system before paint; use semantic color tokens.
 
 - Web tracker isolation: src/lib/api/AGENTS.md.
+

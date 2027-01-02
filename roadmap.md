@@ -132,3 +132,6 @@
 - [ ] App later: albums and collaborators in upload, room chat (all on the website today).
 
 - [x] Android app 0.4: green tracking status/tab, chat photo sending and viewer, tappable links; Android regression tests passed and matching test APK rebuilt. Real-phone send/receive testing remains with the owner.
+
+- [x] Windows app first piece: isolated desktop window source and desktop-only ad suppression prepared; no installer yet.
+- [ ] Windows app later stages: browser account connection, integrated tracker/rotator/curator tools and packaged download; deferred to later daily free credits by owner. Real PC testing awaits packaging.

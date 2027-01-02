@@ -20,6 +20,8 @@ export function AdSlotScript({
   const [hasCode, setHasCode] = useState(false);
 
   useEffect(() => {
+    // Desktop marker is presentation-only, never an authorization signal.
+    if (navigator.userAgent.includes("OSGDesktop/")) return;
     const container = ref.current;
     if (!container) return;
     let injected: HTMLScriptElement | null = null;
